@@ -32,9 +32,10 @@ series of eq. (8), so it is read as ``mu`` here. Both are checked in
 ``sigma F`` for a particle fluence ``F`` (eq. 1), with ``sigma`` an unspecified
 function of LET and track structure. Nothing here maps an ion to ``delta``, so
 this is not a [`BiophysicalModel`][pyradbio.models.base.BiophysicalModel]: it is
-the kinetic dose-response for one radiation quality. The ``psi`` generalisation
-and the dose-rate formulations the paper refers to (its refs. 7 and 28) are not
-printed in it and are not implemented. Carlson et al. 2008 state the limit in
+the kinetic dose-response for one radiation quality. The track RMR calculation
+and the continuous-irradiation survival the paper refers to (its refs. 7 and 28)
+are not printed in it and are not implemented; neither are the two-modality
+memory equations (12)-(15). Carlson et al. 2008 state the limit in
 which their RMF model reduces to this one; ``tests/models/test_rmf_limits.py``
 checks it.
 """
