@@ -1442,7 +1442,10 @@ class LEM4(LEMBase):
         cap = self.legacy_trip98_cluster_index_cap
         if cap is not None:
             return min(c_i, cap)
-        if c_i < _CLUSTER_INDEX_MAX and not self.mean_field_pattern_is_degenerate(ion):
+        # Reached only for a multi-loop pattern (`mean_field_deq` matches ``m``
+        # otherwise), where `mean_field_pattern_is_degenerate` is this very
+        # comparison; asking it would score the pattern a second time.
+        if c_i < _CLUSTER_INDEX_MAX:
             return c_i
         raise ValueError(
             f"the mean-field damage pattern is fully clustered at {ion.Z}-{ion.A} "

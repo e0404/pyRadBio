@@ -395,6 +395,28 @@ def test_default_needs_no_cluster_index_cap() -> None:
         assert math.isfinite(alpha) and alpha > 0.0
 
 
+def test_initial_slope_scores_the_damage_pattern_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One ``alpha_I`` costs one pattern, not two.
+
+    The degeneracy guard of the ``C_g^-1`` inversion used to re-score the whole
+    pattern to learn what the cluster index it was handed already says.
+    """
+    calls = 0
+    original = LEM4._damage_pattern
+
+    def counting(self: LEM4, ion: Ion) -> tuple[float, float, float]:
+        nonlocal calls
+        calls += 1
+        return original(self, ion)
+
+    monkeypatch.setattr(LEM4, "_damage_pattern", counting)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
+    for energy in (1.0, 10.0):
+        calls = 0
+        assert lem.initial_slope(Ion(6, 12, energy)) > 0.0
+        assert calls == 1, f"{calls} pattern evaluations at {energy} MeV/u"
+
+
 # ---- GLOBLE per-loop effect model (Friedrich, Durante & Scholz 2012) ----
 def test_lem4_effect_model_validation() -> None:
     """``effect_model`` must be a known value and ``globle_n_loops`` positive."""
