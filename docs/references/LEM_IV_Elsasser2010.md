@@ -4,8 +4,10 @@ Int. J. Radiat. Oncol. Biol. Phys. 78(4):1177-1183. The **primary** LEM IV paper
 (Friedrich 2012, `LEM_IV_Friedrich2012.md`, is the proceedings follow-up).
 Introduces the DSB-cluster generalisation of the LEM and fixes its one new
 parameter (`l_DSB`) on proton/He/C data. `pyradbio/models/lem/lem4.py` implements
-the single-particle (central-traversal) approximation; every free parameter, fork
-and known defect of that implementation is in `LEM_IV_OPEN_CHOICES.md`.
+the single-particle (central-traversal) approximation, with the expected subvolume
+counts averaged over the position of the subvolume lattice relative to the track
+(the paper fixes none); every free parameter, fork and known defect of that
+implementation is in `LEM_IV_OPEN_CHOICES.md`.
 
 ## One-paragraph idea
 The effect is driven by the *initial DNA damage distribution*, not the local dose
@@ -87,34 +89,42 @@ Figure facts worth knowing:
 
 ## Reconstruction status and golden values
 `tests/models/lem/test_lem4.py`, default `effect_model="photon_equivalent"` (the
-`D_eq` mapping the paper used), with `legacy_trip98_cluster_index_cap=0.95`
-(required, see `LEM_IV_OPEN_CHOICES.md` entries 1.1 and 3.1). Bounds are in the
-tests; current RMS of RBE:
+`D_eq` mapping the paper used), on the default configuration: lattice phase
+marginalised, no cluster-index cap (`LEM_IV_OPEN_CHOICES.md` entries 1.1 and 3.1).
+Bounds are in the tests and unchanged; current RMS of RBE, with the values of the
+earlier centred lattice under its 0.95 cap in brackets:
 
 - `test_golden_lem4_reproduces_elsasser2010_hsg_figure4b` (C, He) vs the paper's
-  model lines: carbon RBE_α **0.124**, RBE_10 **0.050**; helium RBE_α **0.175**,
-  RBE_10 **0.149**. The test also pins RMS against the Furusawa data.
+  model lines: carbon RBE_α **0.143** (0.131), RBE_10 **0.065** (0.053); helium
+  RBE_α **0.224** (0.185), RBE_10 **0.128** (0.140). The test also pins RMS against
+  the Furusawa data (carbon 0.58 / 0.36, helium 0.70 / 0.25).
 - `test_golden_lem4_reproduces_elsasser2010_v79_figure4a`: proton RBE_α vs the
-  model line **0.24** (clipped to LET ≤ 25), vs Belli 1998 data **0.62**; helium
-  vs the model line **0.57**, vs data **0.50**.
+  model line **0.16** (0.22; clipped to LET ≤ 25), vs Belli 1998 data **0.54**;
+  helium vs the model line **0.48** (0.52), vs data **0.50**.
 - `test_dsb_yield_per_subvolume_matches_elsasser2010_density`:
   `κ_dsb = 30·0.540³/500 ≈ 0.00945 /Gy` (abs 1e-4).
+
+The mean relative bias against the Fig. 4b model lines moved from about zero to
+−2.8% (carbon RBE_α) and −3.4% (helium RBE_α); Fig. 4a moved towards the lines
+(protons +6.8% → +3.5%, helium +5.9% → +5.0%).
 
 **β method for Fig. 4b.** The paper's coefficients come from the original LEM's
 full simulation, so `beta_model="local_dose"` is the textually faithful engine;
 `slope_matching` (Kraemer-Scholz) is a Friedrich 2012 device. On the corrected
-reference the full simulation *adds* RBE_10 bias against the model lines: carbon
-+0.34% → +3.24%, helium +2.16% → +5.16% (`slope_matching` → `local_dose`,
+reference the full simulation moves the RBE_10 bias against the model lines up:
+carbon −0.95% → +1.59%, helium +0.37% → +3.11% (`slope_matching` → `local_dose`,
 recomputed by `validation/lem4_elsasser2010_friedrich2012.py` on the default
-stopping power). RBE_α bias is under 1% on both ions (−0.70% / −0.04%). Faithful
-and best-fitting are different questions; see `LEM_IV_OPEN_CHOICES.md` entry 2.5
-and "Why RMS cannot pick the engine".
+stopping power), i.e. it adds 0.6 and 2.7 points of |bias|. RBE_α bias is −2.9% on
+both ions (−2.87% / −2.88%). On the earlier centred lattice the same comparison read
+carbon +0.34% → +3.24%, helium +2.16% → +5.16%, with RBE_α at −0.70% / −0.04%.
+Faithful and best-fitting are different questions; see `LEM_IV_OPEN_CHOICES.md`
+entry 2.5 and "Why RMS cannot pick the engine".
 
 **Magnitude.** The single-central-traversal `(1−e^{−N_1})/D_1` convention was not
 the cause of the early magnitude gap. The fix was scoring DSBs over **discrete
 540 nm subvolumes** (Pfuhl 2020 eqs. 1-7) instead of pointwise `P(m(r))` (which
 over-saturates the `1/r²` core), plus the Friedrich 2015 DSB-yield enhancement
-`η(D)` and the `r_c = 6.5 nm` velocity core. V79 carbon peak: ~7 with
+`η(D)` and the `r_c = 6.5 nm` velocity core. V79 carbon peak: ~7.1 with
 `effect_model="globle"`, ~6.6 with `D_eq`, vs the paper's ~6.5. Details in
 `LEM_IV_Friedrich2012.md`.
 

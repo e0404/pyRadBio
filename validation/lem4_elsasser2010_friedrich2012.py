@@ -35,8 +35,8 @@
 #    simulation, `beta_model="local_dose"`), not by the Kraemer-Scholz approximation our
 #    default `beta_model="slope_matching"` implements (a Friedrich 2012 device, right for
 #    Panel 3). On the corrected digitization (the y axis runs 0-11, see
-#    `docs/references/LEM_IV_Elsasser2010.md`) the RBE$_\alpha$ bias is under 1% on both
-#    ions, and the full simulation *adds* a few points of RBE$_{10}$ bias; the script
+#    `docs/references/LEM_IV_Elsasser2010.md`) the RBE$_\alpha$ bias is about -3% on both
+#    ions, and the full simulation *adds* up to a few points of RBE$_{10}$ bias; the script
 #    prints how many.
 # 3. **Friedrich 2012 Fig. 3**, V79 carbon RBE$_\alpha$ + RBE$_{10}$, model + Furusawa 2000.
 # 4. **Friedrich 2012 Fig. 4, alpha_I**, and 5. **beta_I**: the single-particle

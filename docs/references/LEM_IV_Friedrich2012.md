@@ -36,7 +36,9 @@ Friedrich 2012 / Elsasser 2010:
     C = N_cDSB / (N_iDSB + N_cDSB)            C_g(D_eq) = C_I
     kappa = ln S_ion(D_ion) / ln S_g(D_eq) = [(N_iDSB+N_cDSB)_Ion D_ion] / [(N_iDSB+N_cDSB)_g D_eq]
 
-Pfuhl 2020 eqs. (1)-(7), implemented by `LEM4` in mean-field single-particle form:
+Pfuhl 2020 eqs. (1)-(7), implemented by `LEM4` in mean-field single-particle form
+(expected loop counts of one central traversal, averaged over the giant-loop lattice
+phase; OC 3.1):
 (1) `1/r^2` track, `r_min = beta r_c`, `r_c = 6.5 nm`, `r_max = 0.062 E^1.7` um;
 (2) `C = n_c/(n_i+n_c)`; (3) `C_g(D_eq) = C_I`; (4) `eta`-enhanced shouldered-to-linear
 photon effect `E_g,eq`; (5) `D_t = 4 Gy + 1.1 alpha_g/beta_g` (TRiP98 headers override
@@ -75,15 +77,15 @@ photon `0.189 / 0.013 / 20 Gy`.
 
 | test | pins (measured) | paper |
 |---|---|---|
-| `test_golden_lem4_reproduces_friedrich2012_v79_carbon_figure3` | RMS vs model line `RBE_alpha` < 0.2 (0.09), `RBE_10` < 0.1 (0.03); vs Furusawa 2000 data < 1.2 / < 0.85 (0.99 / 0.69); legacy cap 0.95 | Fig. 3, p. 106 |
+| `test_golden_lem4_reproduces_friedrich2012_v79_carbon_figure3` | RMS vs model line `RBE_alpha` < 0.2 (0.11), `RBE_10` < 0.1 (0.06); vs Furusawa 2000 data < 1.2 / < 0.85 (1.07 / 0.74); default, no cap | Fig. 3, p. 106 |
 | `test_golden_lem4_v79_carbon_rbe_alpha_shape`, `..._rbe10_below_rbe_alpha` | shape only | Fig. 3 |
-| `test_golden_lem4_reproduces_friedrich2012_fig4_approximation` | RMS `alpha_I` < 0.05 (0.010), `beta_I` < 0.01 (0.0023) | Fig. 4, p. 107 |
+| `test_golden_lem4_reproduces_friedrich2012_fig4_approximation` | RMS `alpha_I` < 0.05 (0.025), `beta_I` < 0.01 (0.0034) | Fig. 4, p. 107 |
 | `test_golden_lem4_local_dose_reproduces_friedrich2012_fig4_full_simulation` | RMS `beta` < 0.010, `alpha` < 0.15; `beta(LET 10) = beta_x` +-5%; `max beta > beta_x`; last < 0.02 `beta_x` | Fig. 4 |
 | `test_golden_lem4_discrete_dsb_against_friedrich2012_fig4` | RMS `beta` < 0.008, `alpha` < 0.13; photon limit +-6% | Fig. 4 |
-| `test_golden_fig3_rbe10_matches_the_papers_own_single_particle_approximation` | relRMS `slope_matching` < 0.025 (1.70%); `local_dose` > 0.045 and > 2.5x it (6.10%) | Fig. 3 |
+| `test_golden_fig3_rbe10_matches_the_papers_own_single_particle_approximation` | relRMS `slope_matching` < 0.025 (1.98%); `local_dose` > 0.045 and > 2.5x it (**2.87%: fails since the lattice phase was marginalised, left failing; OC section 4**) | Fig. 3 |
 | `test_golden_lem4_discrete_cluster_index_matches_pfuhl` | sampled `C_I` 12C 0.70-0.82, 20Ne 0.16-0.23 | Pfuhl Table 3 |
 | `test_golden_lem4_analytic_cluster_index_matches_pfuhl_without_sampling` | `xfail(strict=True)`, bounds 0.70-0.88 / 0.15-0.23 unchanged | Pfuhl Table 3 |
-| `test_golden_lem4_globle_v79_carbon_peak` | `5.5 < RBE_alpha,max < 7.5` (~7.0) | Elsasser 2010 Fig. 4a |
+| `test_golden_lem4_globle_v79_carbon_peak` | `5.5 < RBE_alpha,max < 7.5` (~7.1) | Elsasser 2010 Fig. 4a |
 
 Digitizations: `pyradbio/benchmark/friedrich2012.py` (Fig. 3 and Fig. 4, all series).
 Panels: `validation/lem4_elsasser2010_friedrich2012.py`, MC overlay from
@@ -93,16 +95,25 @@ tables, `PYRADBIO_TRIP98_DIR`).
 ## Reconstruction status
 
 **Fig. 3 (V79 carbon, p. 106).** The model line peaks at `RBE_alpha` 6.67 near LET 186
-keV/um; ours 6.60 (-1%); RMS over LET 8-775 is 0.09 / 0.03 (`RBE_alpha` / `RBE_10`).
-This needs the legacy 0.95 cap (uncapped 0.224 / 0.139, from the mean-field
-registration bump below; the cap binds from LET 397). **The line is the single-particle
+keV/um; ours 6.57 there (-1.5%); RMS over LET 8-775 is 0.11 / 0.06 (`RBE_alpha` /
+`RBE_10`), on the default configuration with no cap. On the earlier centred lattice the
+same panel scored 0.22 / 0.14 uncapped (the registration bump) and 0.12 / 0.04 under the
+0.95 cap that hid it (OC 1.1, 3.1). **The line is the single-particle
 approximation** (p. 106: "This comparison is based on the single particle approximation
 as described above"; the Discussion blames the intermediate-LET `RBE_10`
 underestimation on the approximate `b`-term). So `slope_matching` agrees by construction
-in its `beta` half, `local_dose` sits above it in the direction the paper predicts
-(+12.1% at LET 56), and Fig. 3 cannot constrain the full-simulation `beta`.
+in its `beta` half, `local_dose` sits above it in the direction the paper predicts, and
+Fig. 3 cannot constrain the full-simulation `beta`.
 
-**Fig. 4 approximation (p. 107).** RMS 0.010 `alpha_I`, 0.0023 `beta_I`. (The `alpha_I`
+**Fig. 4 approximation (p. 107).** RMS 0.025 `alpha_I`, 0.0034 `beta_I` (0.010 / 0.0023
+on the centred lattice). Ours / paper `alpha_I` is 1.014 / 0.994 / 0.938 / 0.930 / 0.964 /
+0.970 / 0.972 / 0.990 at LET 15 / 20 / 30 / 40 / 50 / 60 / 70 / 100; centred it was
+1.049 / 1.042 / 1.004 / 1.009 / 1.022 / 1.006 / 0.995 / 0.999. **This panel is where the
+phase average costs agreement**: a 6-7% deficit at LET 30-40, where a centred track
+maximises the core loop's Poisson mean. Read it as a compensation that is now exposed
+(the centred lattice is a registration no paper states, and it also overshot LET 15-20
+by 4-5%), not as evidence for either registration; what else in the single-particle
+chain is low at LET 30-40 is open (OC 2.3, 2.4). (The `alpha_I`
 y-axis is `[0, 1.5]`; a first calibration to `[0, 0.06]` gave a constant ~25x error.)
 
 **Paper defect: the approximation `beta` contradicts its own `alpha` above LET ~50.**
@@ -114,7 +125,7 @@ They are tied by slope matching, yet:
 | paper `beta_ap` | 0.0381 | 0.0292 | 0.0179 | 0.0081 | 0.0005 |
 | `(s_max - alpha_ap)/(2 D_t)` | 0.0380 | 0.0298 | 0.0212 | 0.0134 | 0.0068 |
 
-Our `alpha` tracks `alpha_ap` to <1% above LET 30; digitization checked. Above LET ~50
+Our `alpha` is within 3-4% of `alpha_ap` above LET 50; digitization checked. Above LET ~50
 take the baseline from `alpha`, never the plotted `beta_ap`; never decompose
 `beta = baseline + enhancement` above LET ~79 (baseline goes negative). The plotted
 approximation is `max(slope_matching, 0)` above LET 85.
@@ -136,9 +147,9 @@ approximation is `max(slope_matching, 0)` above LET 85.
   differences, but monotone and window-independent.
 - Validity band of `beta_model="local_dose"`: within ~4% over LET 15-50, 1.18x at 65,
   1.31x at 70; worth at most +0.61% of `RBE_10`. The default stays `slope_matching`.
-- The reported `alpha_I` is the analytic `initial_slope` (RMS 0.0297 vs the paper's
-  full-simulation `alpha_I`); `alpha` read off the full-simulation fit folds overkill in
-  above LET ~60 (1.88 vs 1.56 at LET 130).
+- The reported `alpha_I` is the analytic `initial_slope` (RMS 0.046 vs the paper's
+  full-simulation `alpha_I`; 0.028 on the centred lattice); `alpha` read off the
+  full-simulation fit folds overkill in above LET ~60 (1.88 vs 1.56 at LET 130).
 
 **Window caveat.** Fig. 4's legend reads "Full Simulation, S>0.01"; implemented as
 `fit_survival_bound` (opt-in), that window reproduces the paper *worse* (`beta`/paper
@@ -150,7 +161,8 @@ twice, convention once): vary the protocol axes before adding an engine.
 **Pfuhl 2020 Table 3 anchors** (single traversal, photon 0.189/0.013/20): 12C 2.5 MeV/u
 LET 437: `C_I = 0.80`, `alpha_I = 0.800`; 20Ne 31 MeV/u LET 183: `C_I = 0.19`,
 `alpha_I = 0.822`. The paper averages the *ratio* over realisations with a finite DSB
-count (~30 `D_1`); our mean field (ratio of averages) gives 0.991 / ~0.31; sampled
+count (~30 `D_1`); our mean field (ratio of averages) gives 0.863 / 0.284 with the
+lattice phase marginalised (0.990 / 0.312 on the centred lattice); sampled
 `discrete_cluster_index` 0.745 / 0.194; marginalised `analytic_discrete_cluster_index`
 0.851 / 0.268. A random track-to-lattice registration is required (corner binning gives
 Ne 0.11, centre binning over-counts). A single-track discrete MC gives `alpha_I` 0.72.
@@ -278,6 +290,11 @@ per-track arrival dose; numpy reference + numba `prange` (not bit-reproducible).
 ### Low energy / deep overkill against the TRiP98 tables
 
 #### What exactly saturates, and the cap reconciliation
+*On the centred lattice (the description below predates the phase average).* Marginalised,
+nothing pins: for 12C (V79) `N_dmg` runs 0.308-0.354 um^2 over 0.126-2.5 MeV/u, as the
+track straddles a second loop for a growing share of the unit cell, and `N_1` falls
+2.68 -> 1.52; `RBE_alpha` keeps a shallow minimum near 0.4 MeV/u, where the LET peaks.
+
 Below ~2.5 MeV/u carbon `N_dmg` pins at one subvolume column, **0.2916 um^2 = 0.540^2**
 (LET 480-768), with `N_cDSB` equal; it unpins at 3.16 MeV/u. `N_1` freezes and
 `RBE_alpha x LET` is four-figure flat over 0.79-2.0 MeV/u: a spurious minimum near
@@ -304,15 +321,17 @@ models now expose `r_support_um = r_max + 8 sigma`.
 In no paper (all state the mapping unbounded); tuned on TRiP98 carbon (OC 1.1). Its
 rationale is false: `d log D_eq / d log(1 - C_I)` is 0.27 at the cap and 0.03 deep in
 overkill; `D_eq` is 453 Gy at 0.95 and 2991 Gy at the float64 limit (`C_g` = 1.0 at 3173 Gy). `_CLUSTER_INDEX_MAX = 1 - 1e-15` is the derived
-guard; `legacy_trip98_cluster_index_cap` restores 0.95. The cap had masked a quadrature
+guard; `legacy_trip98_cluster_index_cap` restores 0.95 and nothing uses it any more
+(the phase average of OC 3.1 removed what it hid). The cap had also masked a quadrature
 artefact: the penumbra area as (radial integral) - (fine-grid sum) *was* the whole
 sub-MeV `1 - C_I`; `_outside_square_fraction` now integrates the complement
 (`(4/pi) acos(s/r)` for `s < r < s sqrt 2`). Fitting in one loop does not empty the
-pattern of iDSB: at 1 MeV/u protons have `C_I` 0.1208, helium 0.6579, carbon
-`1 - 9.0e-11`; track density, not geometry, sets saturation.
+pattern of iDSB: at 1 MeV/u, on the centred lattice, protons have `C_I` 0.1208, helium
+0.6579, carbon `1 - 9.0e-11`; track density, not geometry, sets saturation.
 
-#### What actually fixes it: match `m`, not `C_I`
-A photon dose gives every loop `m_g = kappa_dsb eta(D) D`, so `C_g` is monotone in `m_g`
+#### The centred lattice's own remedy: match `m`, not `C_I`
+Only for `lattice_registration="centred"`; marginalised, `1 - C_I` never underflows and
+`D_eq` always comes from `C_I`. A photon dose gives every loop `m_g = kappa_dsb eta(D) D`, so `C_g` is monotone in `m_g`
 alone; a single-loop ion pattern is one `m`. Hence `C_g(D_eq) = C_I <=> m_g(D_eq) = m`
 (Pfuhl eq. 3 either way), but only the second avoids cancellation:
 `1 - C_I = m e^-m/(1 - e^-m)` underflows near `m ~ 37`. Routes agree to <= 5.3e-13
@@ -322,11 +341,18 @@ matches `m` below 2.206 MeV/u (`pattern_is_single_loop`) and inverts `C_g` above
 is continuous to 3e-5.
 
 #### What this costs against TRiP98
-Exact (no cap), below 6 MeV/u every ion from H to C overshoots the tables, increasingly
-with Z (for H the cap never binds); with the legacy cap carbon lands below them. The
-damage is confined below 1 MeV/u, where `m` reaches 26-39 and `D_eq` 2200-4200 Gy; over
-1-10 MeV/u every ion agrees well. The carbon agreement under the cap is the cap's doing;
-published-figure goldens set it, so those matches are contingent on a tuned constant.
+Centred and exact (no cap), below 6 MeV/u every ion from H to C overshoots the tables,
+increasingly with Z (for H the cap never binds); with the legacy cap carbon lands below
+them. The damage is confined below 1 MeV/u, where `m` reaches 26-39 and `D_eq`
+2200-4200 Gy. The carbon agreement under the cap was the cap's doing.
+
+Marginalised (the default, no cap), carbon sits below the tables under ~6 MeV/u: about
+where the cap had put it over 1-2.2 MeV/u, and less far below than the cap under 1 MeV/u.
+Helium stays close down to 1 MeV/u; protons still overshoot below 1 MeV/u. Above
+~30 MeV/u helium and carbon agree better than on the centred lattice, which ran high
+there; over ~2-30 MeV/u carbon is somewhat lower than before. So the tables and
+Friedrich 2012 Fig. 4 (where the phase average costs 6-7% at LET 30-40) do not point the
+same way in the entrance channel, and neither is used to choose the registration.
 
 #### Why `full_simulation` does not track TRiP98 at high Z
 Fine for H/He/Li sub-MeV, divergent for Be/B/C. Refuted hypothesis: the
@@ -347,7 +373,9 @@ over 25 points (H-C, 0.126-5 MeV/u) `mean_effect` median 1.0019 (0.985-1.029),
 #### Three cluster-index estimators, three energy bands
 `cluster_index_model`: `"mean_field"` (default), `"discrete"` (analytic), `"discrete_mc"`
 (sampled, 16000 realisations), `"trip98_composite"` (OC 2.3; rationale in the
-`LEM4ClusterIndexModel` comment). Judge noise on `1 - C_I`, never `C_I`. Against TRiP98
+`LEM4ClusterIndexModel` comment). Judge noise on `1 - C_I`, never `C_I`. The ranking in
+this paragraph was measured against the *centred* mean field and has not been repeated
+since the lattice phase was marginalised. Against TRiP98
 `discrete_mc` is best below 0.5 MeV/u, `discrete` at 0.5-2 MeV/u
 and `mean_field` at 2-6 MeV/u. The estimator that reproduces Pfuhl's anchors is worst at
 2-6 MeV/u, where the over-clustering mean field fits best: its +2.0 log-odds bias is
@@ -369,14 +397,21 @@ analytic stays 1.4-6.1x above the MC because `box_averaged_profile` smears the t
 ~2.5x (OC 3.2). Post-fix `discrete / mean_field` is nowhere near 1 (12C 10 MeV/u -6.8%),
 so a 10 MeV/u continuity seam is gone.
 
-**The same defect survives in the mean field** and is the local maximum of `RBE(LET)` at
+**The same defect sat in the mean field** and was the local maximum of `RBE(LET)` at
 ~430-440 keV/um (OC 3.1): with the track dead-centre, `1 - C_I` is the boundary sliver,
-which vanishes once `r_max + 8 sigma` < 0.270 um (2.206 MeV/u). 12C V79, pinned vs
-phase-averaged: `1 - C_I` 1.54e-1 / 2.13e-1 at 4.0 MeV/u, 9.78e-3 / 1.39e-1 at 2.5,
-5.36e-8 / 7.97e-2 at 1.5; `D_eq` 309 / 264, 639 / 323, 1730 / 396 Gy. Not applied:
-phase-averaging moves every `C_I` (0.846 -> 0.787 at 12C 4 MeV/u) and every golden, and
-the over-clustering is load-bearing. The legacy cap removes the bump on Fig. 3; no Fig. 4
-`beta_I` result depends on it.
+which vanishes once `r_max + 8 sigma` < 0.270 um (2.206 MeV/u). **Fixed**: the expected
+loop counts are averaged over the lattice phase, `N = int P(M(c)) d^2c` with `M(c)` the
+Poisson mean of the loop centred at `c`, summed on the 3 nm grid from a summed-area table
+(all 32400 phases, no sampling; derivation, convergence and before/after in OC 3.1).
+12C V79, centred vs marginalised: `1 - C_I` 1.54e-1 / 2.13e-1 at 4.0 MeV/u, 9.78e-3 /
+1.37e-1 at 2.5, 5.36e-8 / 7.78e-2 at 1.5; `D_eq` 309 / 263, 639 / 325, 1730 / 398 Gy. It
+moves every `C_I` (0.846 -> 0.787 at 12C 4 MeV/u) and every single-particle `alpha_I`:
+typically 0 to -7%, largest where the core loop's Poisson mean is of order 1, and up to
+-22% in the 0.5-2.5 MeV/u band where the bump was. No Fig. 4 full-simulation `beta_I`
+result depends on it (those engines sample track positions). `lattice_registration=
+"centred"` keeps the earlier pattern. With both marginalised, `discrete` and `mean_field`
+give `alpha_I` within 0.5-7% of each other at the 2.206 MeV/u seam (H, He, C; it was a
+3.4x step for carbon), so the mean field's Jensen bias proper is of that size.
 
 #### Why the distal tip can't be cleanly reproduced
 TRiP uses the `D_eq` mapping (Elsasser 2010 eq. 3 = Pfuhl eq. 6); the `C_I` its tables
@@ -433,8 +468,9 @@ than `cluster_index`): a bound on the near-unity ratio `u` says nothing about `C
   collapses `beta` but under-produces `alpha`; GLOBLE keeps `beta ~ beta_x` but
   over-produces `alpha`. Closing it needs ion-data calibration or an `eps(k > 2)`
   assumption; one published full-simulation panel exists (one cell, one ion).
-- Mean-field over-clustering and loop-centre registration; published-figure matches rest
-  on compensation and the legacy cap (OC 1.1, 3.1).
+- Mean-field `C_I` above the Pfuhl anchors through the `eta` placement (OC 2.3, 2.4); with
+  the registration fixed and the cap retired (OC 1.1, 3.1) the single-particle `alpha_I` is
+  2-7% below the published lines at intermediate LET.
 - Sub-MeV TRiP98 agreement is poor for heavy ions under every estimator.
 - Loop size, `V`, `r_c` assumed cell- and LET-independent (paper limitation; OC 1.5).
 - Single-particle `RBE_alpha` dips slightly below 1 under ~30 keV/um (escaped delta

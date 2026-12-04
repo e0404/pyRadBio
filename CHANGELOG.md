@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+- `LEM4.lattice_registration` (`"marginalised"`, the default, or `"centred"`) and `pyradbio table --lattice-registration`: where the giant-loop lattice sits relative to the track in the LEM IV mean-field damage pattern; `"centred"` together with `legacy_trip98_cluster_index_cap=0.95` reproduces tables computed before this change.
+
+### Changed
+- LEM IV numbers move: the mean-field damage pattern is averaged over the giant-loop lattice phase instead of placing the track on a subvolume centre, so every single-particle `alpha_I` (and the slope-matched `beta_I`) changes, typically by 0 to -7% (largest, -5 to -7%, where the core loop holds about one DSB, e.g. carbon at 30-80 MeV/u or protons at 2-3 MeV/u), by up to +4% for neon at 3-10 MeV/u, and in the worst case by -22% for carbon and neon over 0.5-2.5 MeV/u (the band of the old spurious maximum); the carbon `RBE_alpha` peak moves by about -0.5%.
+- LEM IV: the 0.95 cluster-index cap is retired; the paper goldens (Friedrich 2012 Figs. 3 and 4, Elsasser 2010 Figs. 4a and 4b), `validation/lem4_elsasser2010_friedrich2012.py` and `examples/model_comparison_alpha_beta.py` run on the uncapped default at unchanged tolerances, and `legacy_trip98_cluster_index_cap` stays only as an opt-in for reproducing earlier numbers (against that capped configuration the low-energy carbon `alpha_I` changes by -5% to +11%).
+
+### Fixed
+- LEM IV: `RBE_alpha(LET)` no longer has a spurious local maximum near 430 keV/um and `1 - C_I` no longer collapses below 2.206 MeV/u; both came from registering the track on a giant-loop subvolume centre (`docs/references/LEM_IV_OPEN_CHOICES.md`, entry 3.1).
+
 ## [0.1.1] - 2026-11-09
 
 ### Added
