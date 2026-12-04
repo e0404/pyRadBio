@@ -35,8 +35,8 @@
 #    simulation, `beta_model="local_dose"`), not by the Kraemer-Scholz approximation our
 #    default `beta_model="slope_matching"` implements (a Friedrich 2012 device, right for
 #    Panel 3). On the corrected digitization (the y axis runs 0-11, see
-#    `docs/references/LEM_IV_Elsasser2010.md`) the RBE$_\alpha$ bias is under 1% on both
-#    ions, and the full simulation *adds* a few points of RBE$_{10}$ bias; the script
+#    `docs/references/LEM_IV_Elsasser2010.md`) the RBE$_\alpha$ bias is about -3% on both
+#    ions, and the full simulation *adds* up to a few points of RBE$_{10}$ bias; the script
 #    prints how many.
 # 3. **Friedrich 2012 Fig. 3**, V79 carbon RBE$_\alpha$ + RBE$_{10}$, model + Furusawa 2000.
 # 4. **Friedrich 2012 Fig. 4, alpha_I**, and 5. **beta_I**: the single-particle
@@ -51,12 +51,12 @@
 # (GLOBLE, and the integer-count `photon_equivalent` one) are not drawn; see
 # `docs/references/LEM_IV_Friedrich2012.md`.
 #
-# **Panels 1-3 pin `legacy_trip98_cluster_index_cap=0.95`**, as their golden tests do. The
-# cap is a constant tuned on the TRiP98 carbon curves and in no paper. Uncapped, the
-# giant-loop lattice registration of the mean field puts a spurious local RBE maximum at
-# LET ~430-440 (`docs/references/LEM_IV_OPEN_CHOICES.md`, entries 1.1 and 3.1). It binds
-# only on the two carbon tails (Fig. 3 from LET 397, Fig. 4b from LET 419), so every other
-# series is identical either way.
+# **Every panel runs the default configuration**: the mean field is averaged over the
+# giant-loop lattice phase and no cluster-index cap is set. Earlier versions put the track
+# on a subvolume centre, which grew a spurious local RBE maximum at LET ~430-440, and
+# pinned panels 1-3 to a 0.95 cap (tuned on the TRiP98 carbon curves, in no paper) to hide
+# it; `LEM4(lattice_registration="centred", legacy_trip98_cluster_index_cap=0.95)` still
+# reproduces those curves (`docs/references/LEM_IV_OPEN_CHOICES.md`, entries 1.1 and 3.1).
 #
 # Golden tests: `test_golden_lem4_reproduces_elsasser2010_v79_figure4a`,
 # `..._elsasser2010_hsg_figure4b`, `..._friedrich2012_v79_carbon_figure3` and
@@ -217,9 +217,7 @@ ax_f = fig.add_subplot(gs[1, 3:6])
 V79_ES = es.FIGURE_INPUTS["fig4a_v79"]
 photon_a = V79_ES.photon()
 cell_a = V79_ES.cell_target()
-# Capped like this panel's golden test; it binds nowhere here (max C_I 0.275 for
-# protons, 0.733 for helium).
-lem_a = LEM4(photon=photon_a, cell=cell_a, legacy_trip98_cluster_index_cap=0.95)
+lem_a = LEM4(photon=photon_a, cell=cell_a)
 
 let_p = np.geomspace(4.0, 40.0, pick(40, 10))
 let_he = np.geomspace(15.0, 110.0, pick(30, 8))
@@ -267,9 +265,8 @@ ax_a.set_ylim(0.0, 11.5)
 HSG = es.FIGURE_INPUTS["fig4b_hsg"]
 photon_b = HSG.photon()
 cell_b = HSG.cell_target()
-# effect_model="photon_equivalent" (default); capped like this panel's golden test --
-# it binds on the carbon tail from LET 419 and nowhere on helium (max C_I 0.854).
-lem_deq = LEM4(photon=photon_b, cell=cell_b, legacy_trip98_cluster_index_cap=0.95)
+# effect_model="photon_equivalent" (default)
+lem_deq = LEM4(photon=photon_b, cell=cell_b)
 
 LET_GRID_C = np.geomspace(6.0, 900.0, pick(60, 12))
 LET_GRID_HE = np.geomspace(4.0, 130.0, pick(60, 12))
@@ -287,7 +284,6 @@ if RUN_LOCAL_DOSE:
         cell=cell_b,
         beta_model="local_dose",
         engine=LOCAL_DOSE_ENGINE,
-        legacy_trip98_cluster_index_cap=0.95,  # same panel, same cap as lem_deq
     )
     grid_c = np.geomspace(LET_GRID_C[0], LET_GRID_C[-1], 24)
     grid_he = np.geomspace(LET_GRID_HE[0], LET_GRID_HE[-1], 24)
@@ -383,8 +379,7 @@ ax_b.set_ylim(0.0, 11.5)
 V79_F12 = f12.FIGURE_INPUTS["fig3_v79"]
 photon_f3 = V79_F12.photon()
 cell_f3 = V79_F12.cell_target()
-# Capped like this panel's golden test; it binds on the carbon tail from LET 397.
-lem_f3 = LEM4(photon=photon_f3, cell=cell_f3, legacy_trip98_cluster_index_cap=0.95)
+lem_f3 = LEM4(photon=photon_f3, cell=cell_f3)
 
 let_f3 = np.geomspace(8.0, 800.0, pick(80, 16))
 rbe_alpha_f3, rbe10_f3 = sweep(lem_f3, 6, 12, V79_F12.alpha_x, let_f3)

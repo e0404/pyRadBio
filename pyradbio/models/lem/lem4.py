@@ -49,8 +49,13 @@ full-simulation ``beta_model`` options target its Fig. 4 (see [`LEM4BetaModel`][
 ``r_min = beta * r_c``, ``r_c = 6.5 nm`` (Pfuhl 2020 eq. 1; LEM III uses 40 nm),
 folded with the sigma = 4 nm radical-diffusion Gaussian.
 
+**Lattice phase.** The giant-loop lattice has no preferred position relative to a
+traversal, so the mean-field loop counts are averaged over its phase
+(`LEM4._damage_pattern`; ``lattice_registration="centred"`` keeps the earlier
+single lattice with the track on a subvolume centre).
+
 **Limitation: deep overkill.** When ``r_max`` falls below the 540 nm subvolume the
-track collapses into one loop column (``C_I -> 1``) and the TRiP98 tables are not
+track collapses into about one loop column and the TRiP98 tables are not
 reproduced; see "Low energy / deep overkill against the TRiP98 tables" in
 ``docs/references/LEM_IV_Friedrich2012.md``. Choices without a paper basis are
 registered in ``docs/references/LEM_IV_OPEN_CHOICES.md``.
@@ -145,8 +150,10 @@ _DISCRETE_N_IMPACT: int = 384
 
 # Which estimator supplies the single-particle cluster index to the RBE path
 # (LEM_IV_OPEN_CHOICES.md entry 2.3). None of them is right everywhere.
-#   "mean_field" (default) -- `LEM4.cluster_index`, track at a subvolume centre.
-#       Over-clusters (near 1 over 0.4-2.5 MeV/u); right above ~3.5 MeV/u.
+#   "mean_field" (default) -- `LEM4.cluster_index`, a ratio of expected loop counts
+#       averaged over the lattice phase (``lattice_registration``). Still above the
+#       Pfuhl Table 3 anchors (0.86 / 0.28 against 0.80 / 0.19), which is the eta
+#       placement of entry 2.4.
 #   "discrete" -- `LEM4.analytic_discrete_cluster_index`, deterministic; matches
 #       the sampled MC from ~2.5 MeV/u up, runs 3-6x above it below ~1 MeV/u.
 #   "discrete_mc" -- `LEM4.discrete_cluster_index`, sampled (seeded); the estimator
@@ -155,9 +162,21 @@ _DISCRETE_N_IMPACT: int = 384
 #       (`LEM4.pattern_is_single_loop`, 2.206 MeV/u for every ion), "mean_field"
 #       above: a geometric threshold with no free parameter, for reproducing the TRiP98
 #       RBE_alpha TABLES only (not a general improvement). "discrete" is the low arm as it
-#       is deterministic and ~10x cheaper. The seam is discontinuous (up to 4x for carbon),
-#       the model's own inconsistency, which moving it cannot fix.
+#       is deterministic and ~10x cheaper. Built for ``lattice_registration="centred"``,
+#       where the seam is discontinuous (up to 4x for carbon); with the lattice phase
+#       marginalised the two arms agree to a few per cent and the composite adds little.
 LEM4ClusterIndexModel = Literal["mean_field", "discrete", "discrete_mc", "trip98_composite"]
+
+# Where the giant-loop lattice sits relative to the track in the mean-field damage
+# pattern (`LEM4._damage_pattern`; LEM_IV_OPEN_CHOICES.md entry 3.1).
+#   "marginalised" (default) -- the lattice phase is uniform on the unit cell and the
+#       expected loop counts are averaged over it. No paper fixes a registration, and a
+#       traversal has no reason to know where the loops are.
+#   "centred" -- the track on a subvolume centre (the earlier behaviour). Every isolated
+#       DSB is then the profile's spill over the subvolume boundary, which vanishes below
+#       2.206 MeV/u: ``1 - C_I`` collapses and ``RBE_alpha(LET)`` grows a spurious local
+#       maximum near 430 keV/um. Kept only so earlier numbers stay reproducible.
+LEM4LatticeRegistration = Literal["marginalised", "centred"]
 
 # Realisations for ``cluster_index_model="discrete_mc"``, chosen on the seed-to-seed
 # spread of ``1 - C_I`` (never of ``C_I``), which is what ``D_eq = C_g^-1(C_I)`` reads.
@@ -263,8 +282,10 @@ _CLUSTER_INDEX_MAX: float = 1.0 - 1.0e-15
 
 # The legacy cap, opt-in via ``LEM4(legacy_trip98_cluster_index_cap=...)``. Not derived:
 # a free parameter tuned on the TRiP98 carbon curves (the inversion is not
-# ill-conditioned near C_I -> 1). The published-figure goldens still need it to mask the
-# mean-field lattice-registration bump. See LEM_IV_OPEN_CHOICES.md entry 1.1.
+# ill-conditioned near C_I -> 1). It masked the lattice-registration bump of the centred
+# mean field; nothing needs it now that the lattice phase is marginalised. Kept, with
+# ``lattice_registration="centred"``, only to reproduce earlier numbers. See
+# LEM_IV_OPEN_CHOICES.md entry 1.1.
 _CLUSTER_INDEX_TRIP98_LEGACY: float = 0.95
 
 # Intertrack-cDSB Monte-Carlo defaults (``beta_model="intertrack_mc"``). ``beta`` is a
@@ -560,6 +581,33 @@ def _outside_square_fraction(
     return out
 
 
+def _sliding_box_sums(field: npt.NDArray[np.float64], width: int) -> npt.NDArray[np.float64]:
+    """Sums of ``field`` over every ``width x width`` window that overlaps it.
+
+    Entry ``[i, j]`` is the sum over rows ``i - width + 1 .. i`` and columns
+    ``j - width + 1 .. j`` (zero outside the array), for ``i, j`` in
+    ``0 .. n + width - 2``: all ``(n + width - 1)^2`` window positions, from a
+    summed-area table. Each field cell lies in exactly ``width^2`` windows, so the
+    window sums add up to ``width^2`` times the field's total.
+    """
+    n_x, n_y = field.shape
+    table = np.zeros((n_x + 1, n_y + 1), dtype=np.float64)
+    np.cumsum(np.cumsum(field, axis=0), axis=1, out=table[1:, 1:])
+    lo_x = np.clip(np.arange(1 - width, n_x), 0, n_x)
+    hi_x = np.clip(np.arange(1, n_x + width), 0, n_x)
+    lo_y = np.clip(np.arange(1 - width, n_y), 0, n_y)
+    hi_y = np.clip(np.arange(1, n_y + width), 0, n_y)
+    sums = (
+        table[np.ix_(hi_x, hi_y)]
+        - table[np.ix_(lo_x, hi_y)]
+        - table[np.ix_(hi_x, lo_y)]
+        + table[np.ix_(lo_x, lo_y)]
+    )
+    # A window in the far penumbra is the difference of four near-equal table
+    # entries; clip the rounding residue so a Poisson mean is never negative.
+    return np.asarray(np.maximum(sums, 0.0), dtype=np.float64)
+
+
 def _cluster_index_bounds(c_g: npt.NDArray[np.float64]) -> tuple[float, float]:
     """``(lo, hi)`` clip bounds for a cluster index fed to a ``C_g -> g`` lookup.
 
@@ -597,6 +645,10 @@ class LEM4(LEMBase):
       reproduces Fig. 4 worse and is unbounded on radioresistant cells.
     - ``mc_effect_model``: effect model of the intertrack MC, independent of
       ``effect_model`` ([`intertrack_mc_survival`][]).
+    - ``lattice_registration``: ``"marginalised"`` (default) averages the mean-field
+      loop counts over the giant-loop lattice phase; ``"centred"`` is the earlier
+      single lattice, kept with ``legacy_trip98_cluster_index_cap`` (the 0.95 cap that
+      hid its artefact) only so earlier numbers stay reproducible.
 
     Model choices without a paper basis: docs/references/LEM_IV_OPEN_CHOICES.md.
     """
@@ -620,6 +672,7 @@ class LEM4(LEMBase):
     discrete_survival: LEM4DiscreteSurvival = "mean_effect"
     survival_convention: LEM4SurvivalConvention = "mean_survival"
     cluster_index_model: LEM4ClusterIndexModel = "mean_field"
+    lattice_registration: LEM4LatticeRegistration = "marginalised"
     cluster_index_mc_realisations: int = _DISCRETE_MC_REALISATIONS
     cluster_index_mc_seed: int = _DISCRETE_MC_SEED
     legacy_trip98_cluster_index_cap: float | None = None
@@ -648,6 +701,9 @@ class LEM4(LEMBase):
         )
         check_choice(
             "cluster_index_model", self.cluster_index_model, get_args(LEM4ClusterIndexModel)
+        )
+        check_choice(
+            "lattice_registration", self.lattice_registration, get_args(LEM4LatticeRegistration)
         )
         if self.cluster_index_mc_realisations < 1:
             raise ValueError(
@@ -740,16 +796,37 @@ class LEM4(LEMBase):
         return _lem4_kernel.HAVE_NUMBA and supported
 
     def _damage_pattern(self, ion: Ion) -> tuple[float, float, float]:
-        """Discrete DSB-pattern loop counts and in-nucleus dose-area
+        r"""Discrete DSB-pattern loop counts and in-nucleus dose-area
         ``(N_dmg, N_cDSB, in_nucleus_dose_area)`` of one central traversal, as areas
         [um^2] (the loop density ``1/l_DSB^2`` and cylinder height cancel against
         the photon normalisation in every ratio).
 
-        The core is scored on a fine 2-D grid binning the eta-enhanced DSB yield into
-        540 nm subvolumes; the penumbra carries isolated DSB only (``P_dmg ~ m``) and is
-        added analytically out to ``r_eff``. ``in_nucleus_dose_area = int_0^{r_top} D 2 pi
-        r dr`` feeds the escaped-energy slope term. Uses numba or NumPy per
-        `_use_numba`.
+        **Lattice phase.** With the track at the origin and the giant-loop lattice
+        displaced by ``u``, the loop centred at ``c`` has the Poisson mean
+
+            M(c) = (kappa_dsb / l_DSB^2) int_{square(c)} eta(D(|x|)) D(|x|) d^2x ,
+
+        the eta-enhanced yield in the ``l_DSB`` square around ``c``. No paper fixes
+        ``u``, so the expected counts are averaged over it, uniform on the unit cell
+        (``lattice_registration="marginalised"``, the default). The lattice sum then
+        becomes an integral over the plane, because the centres ``c_j + u`` of all loops
+        ``j`` sweep it exactly once as ``u`` crosses the cell:
+
+            N = (1/l^2) int_cell l^2 sum_j P(M(c_j + u)) d^2u = int_{R^2} P(M(c)) d^2c ,
+
+        for ``P = P_dmg`` and ``P = P_cDSB``. It is evaluated on the fine grid (step
+        `_FINE_STEP_NM`): ``M`` at every node from a summed-area table
+        (`_sliding_box_sums`), then a midpoint sum, i.e. all ``(l_DSB / step)^2``
+        phases at once. The cluster index stays a ratio of *expected* counts (a mean
+        field); only the registration is averaged. ``"centred"`` keeps the single phase
+        ``u = 0`` (track on a subvolume centre), for which ``1 - C_I`` is the profile's
+        spill over the subvolume boundary and vanishes below 2.206 MeV/u
+        (LEM_IV_OPEN_CHOICES.md entry 3.1).
+
+        The penumbra outside the fine square carries isolated DSB only (``P_dmg ~ m``,
+        linear, so its phase average is itself) and is added analytically out to
+        ``r_eff``. ``in_nucleus_dose_area = int_0^{r_top} D 2 pi r dr`` feeds the
+        escaped-energy slope term. Uses numba or NumPy per `_use_numba`.
         """
         if self._use_numba():
             return self._damage_pattern_numba(ion)
@@ -762,10 +839,13 @@ class LEM4(LEMBase):
         half = _CORE_HALF_SUBVOX
         span = (half + 0.5) * ell
         dx = _FINE_STEP_NM * 1.0e-3
-        n = max(2, round(2.0 * span / dx))
+        # A whole number of fine cells per subvolume, so that a subvolume is a window
+        # of cells whatever the lattice phase.
+        nsub = 2 * half + 1
+        n = nsub * max(1, round(ell / dx))
         xs = (np.arange(n) - 0.5 * n + 0.5) * (2.0 * span / n)
         cell_area = (2.0 * span / n) ** 2
-        return xs.astype(np.float64), span, ell, 2 * half + 1, cell_area
+        return xs.astype(np.float64), span, ell, nsub, cell_area
 
     def _damage_pattern_numba(self, ion: Ion) -> tuple[float, float, float]:
         """Compiled-kernel path (`_lem4_kernel.damage_pattern`)."""
@@ -808,6 +888,7 @@ class LEM4(LEMBase):
             DSB_PER_GY_CELL,
             SSB_STAGGER_BP,
             GENOME_SIZE_BP,
+            self.lattice_registration == "marginalised",
         )
 
     def _damage_pattern_numpy(self, ion: Ion) -> tuple[float, float, float]:
@@ -823,8 +904,7 @@ class LEM4(LEMBase):
             interp = np.where(r < r_grid[0], dose_grid[0], interp)
             return np.where(r > r_top, 0.0, interp)
 
-        # Fine 2-D grid over the central (2h+1)^2 subvolumes, track at a subvolume
-        # centre (single-central-traversal approximation).
+        # Fine 2-D grid over the central (2h+1)^2 subvolumes, track at the origin.
         xs, span, ell, nsub, cell_area = self._fine_grid_geometry()
         gx, gy = np.meshgrid(xs, xs)
         rr = np.sqrt(gx * gx + gy * gy)
@@ -832,16 +912,23 @@ class LEM4(LEMBase):
         # eta-enhanced dose*area per fine cell (the plain dose-area is not
         # summed here -- the penumbra is integrated radially below instead)
         eta_dose = _eta(dloc) * dloc * cell_area
-        # bin into subvolume indices
-        ix = np.clip(np.floor((gx + span) / ell).astype(np.int64), 0, nsub - 1)
-        iy = np.clip(np.floor((gy + span) / ell).astype(np.int64), 0, nsub - 1)
-        flat = (ix * nsub + iy).ravel()
-        sub_eta_dose = np.bincount(flat, weights=eta_dose.ravel(), minlength=nsub * nsub)
-        m = np.asarray(
-            (DSB_PER_GY_PER_LOOP / (ell * ell)) * sub_eta_dose, dtype=np.float64
-        )  # Poisson mean per subvolume
-        n_dmg = ell * ell * float(_p_damaged(m).sum())
-        n_cdsb = ell * ell * float(_p_cdsb(m).sum())
+        kappa_over_l2 = DSB_PER_GY_PER_LOOP / (ell * ell)
+        if self.lattice_registration == "centred":
+            # One lattice, the track on a subvolume centre: bin into subvolume indices.
+            ix = np.clip(np.floor((gx + span) / ell).astype(np.int64), 0, nsub - 1)
+            iy = np.clip(np.floor((gy + span) / ell).astype(np.int64), 0, nsub - 1)
+            flat = (ix * nsub + iy).ravel()
+            sub_eta_dose = np.bincount(flat, weights=eta_dose.ravel(), minlength=nsub * nsub)
+            m = np.asarray(kappa_over_l2 * sub_eta_dose, dtype=np.float64)
+            weight = ell * ell  # each subvolume stands for its own area
+        else:
+            # Every lattice phase at once: the eta-dose in the l_DSB square whose corner
+            # is at each fine node (see `_damage_pattern`), each standing for one fine
+            # cell of phase area.
+            m = kappa_over_l2 * _sliding_box_sums(eta_dose, round(ell / (xs[1] - xs[0])))
+            weight = cell_area
+        n_dmg = weight * float(_p_damaged(m).sum())
+        n_cdsb = weight * float(_p_cdsb(m).sum())
 
         # Penumbra isolated DSB (outside the fine square): P_dmg ~ m ~ kappa_dsb * d
         # (eta ~ 1 there), integrated DIRECTLY over the square's complement with
@@ -863,10 +950,11 @@ class LEM4(LEMBase):
         Fig. 2b.
 
         !!! warning
-            A **mean-field** ratio of areas, so by Jensen it runs **high** and misses the
-            Pfuhl 2019/2020 Table 3 anchors (12C 2.5 MeV/u ~0.99, 20Ne 31 MeV/u ~0.31 vs
-            0.80 / 0.19); the goldens validate the RBE built on it, not this value. For
-            the discrete value see [`discrete_cluster_index`][].
+            A **mean-field** ratio of expected loop counts, averaged over the lattice
+            phase ([`lattice_registration`][]). It runs above the Pfuhl 2019/2020 Table 3
+            anchors (12C 2.5 MeV/u 0.86, 20Ne 31 MeV/u 0.28 vs 0.80 / 0.19; the centred
+            lattice gave 0.99 / 0.31); the goldens validate the RBE built on it, not
+            this value. For the discrete value see [`discrete_cluster_index`][].
         """
         n_dmg, n_cdsb, _ = self._damage_pattern(ion)
         return n_cdsb / n_dmg
@@ -1124,9 +1212,7 @@ class LEM4(LEMBase):
         """Shared ``(N_dmg, N_cDSB, D_eq, in_nucleus_dose_area)`` for the
         scaling/log-kill/initial-slope methods.
 
-        ``D_eq`` comes from [`mean_field_deq`][], which matches the loop's
-        Poisson mean directly in the single-loop regime and inverts ``C_g`` above
-        it.
+        ``D_eq`` comes from [`mean_field_deq`][].
         """
         pattern = self._damage_pattern(ion)
         n_dmg, n_cdsb, in_nuc = pattern
@@ -1238,8 +1324,9 @@ class LEM4(LEMBase):
                 )
             )
         else:
-            # The mean field goes through mean_field_deq (matches the loop's Poisson
-            # mean below 2.206 MeV/u); the discrete estimators define only C_I, not m.
+            # The mean field goes through mean_field_deq (which, on a centred lattice,
+            # matches the loop's Poisson mean below 2.206 MeV/u); the discrete
+            # estimators define only C_I, not m.
             d_eq = self.mean_field_deq(ion, pattern)
         kappa = n_dmg / self._photon_damaged_loops(d_eq)
         return kappa * self._photon_effect(d_eq), in_nuc
@@ -1248,14 +1335,25 @@ class LEM4(LEMBase):
         """Does the whole radial profile fit inside one 540 nm giant loop?
 
         True when the profile support ``r_max + 8 sigma`` is at most half a subvolume
-        side (the track is centred on a subvolume): below **2.206 MeV/u for every ion and
-        nucleus size**, since ``r_max = 0.062 E^1.7`` depends on energy per nucleon only.
+        side, so that a track on a subvolume centre stays inside it: below **2.206 MeV/u
+        for every ion and nucleus size**, since ``r_max = 0.062 E^1.7`` depends on energy
+        per nucleon only.
         Purely geometric; it does **not** mean the pattern is degenerate (at 1 MeV/u
         ``C_I`` is 0.12 for protons, ~1 for carbon). It guarantees that one Poisson mean
         ``m`` describes the pattern, so ``D_eq`` can be matched on ``m``
         ([`photon_equivalent_dose_from_dsb_mean`][]).
         """
         return self._radial().r_support_um(ion) <= 0.5 * SUBVOLUME_SIDE_NM * 1.0e-3
+
+    def _pattern_is_one_poisson_loop(self, ion: Ion) -> bool:
+        """Is the mean-field pattern a single loop with one Poisson mean?
+
+        Only under ``lattice_registration="centred"``, where a profile narrower than
+        the subvolume sits wholly inside one loop. Marginalised over the lattice phase
+        the same track straddles two or four loops for part of the unit cell, so the
+        pattern is a distribution of means and ``D_eq`` comes from ``C_I``.
+        """
+        return self.lattice_registration == "centred" and self.pattern_is_single_loop(ion)
 
     def single_loop_dsb_mean(self, ion: Ion) -> float:
         """Poisson mean ``m`` of the one loop the track occupies (single-loop regime).
@@ -1298,16 +1396,18 @@ class LEM4(LEMBase):
     def mean_field_deq(self, ion: Ion, pattern: tuple[float, float, float] | None = None) -> float:
         """``D_eq`` for the mean-field pattern, by whichever route is well posed.
 
-        Single-loop regime (below 2.206 MeV/u): match the loop's Poisson mean
-        directly. Otherwise: the usual ``C_g^-1(C_I)`` root-find, since a
-        multi-loop pattern has no single ``m`` to match.
+        The ``C_g^-1(C_I)`` root-find (Pfuhl eq. 3). Marginalised over the lattice
+        phase ``1 - C_I`` stays resolved at every energy, so this is the only route
+        the default takes. On a centred lattice the pattern is a single loop below
+        2.206 MeV/u and ``1 - C_I`` underflows there; the loop's Poisson mean is
+        matched directly instead (the same equation, free of the cancellation).
 
         Setting [`legacy_trip98_cluster_index_cap`][] forces the ``C_I`` route
         everywhere and clips the index at that cap. ``pattern`` passes an
         already-computed `_damage_pattern` result so it is not scored twice.
         """
         cap = self.legacy_trip98_cluster_index_cap
-        if cap is None and self.pattern_is_single_loop(ion):
+        if cap is None and self._pattern_is_one_poisson_loop(ion):
             return self.photon_equivalent_dose_from_dsb_mean(self.single_loop_dsb_mean(ion))
         n_dmg, n_cdsb, _ = pattern if pattern is not None else self._damage_pattern(ion)
         return self.photon_equivalent_dose(
@@ -1318,13 +1418,13 @@ class LEM4(LEMBase):
         """Has the mean-field pattern lost the information ``D_eq`` needs?
 
         True only when the ``C_I`` route is non-invertible (``1 - C_I`` below the float64
-        bound of `_CLUSTER_INDEX_MAX`). That is set by track density, not by the
+        bound of `_CLUSTER_INDEX_MAX`). Never the case once the lattice phase is
+        marginalised; on a centred lattice it is set by track density, not by the
         single-loop geometry of [`pattern_is_single_loop`][] (protons in that regime
-        invert cleanly). In the single-loop regime [`mean_field_deq`][] matches ``m``
-        instead, so the predicate matters for the multi-loop branch and for callers
-        checking the ``C_I`` route itself.
+        invert cleanly), and in the single-loop regime [`mean_field_deq`][] matches
+        ``m`` instead.
         """
-        if self.pattern_is_single_loop(ion):
+        if self._pattern_is_one_poisson_loop(ion):
             m = self.single_loop_dsb_mean(ion)
             return bool(
                 m <= 0.0 or 1.0 - _cluster_index_from_dsb_mean(m) <= 1.0 - _CLUSTER_INDEX_MAX
@@ -1342,17 +1442,20 @@ class LEM4(LEMBase):
         cap = self.legacy_trip98_cluster_index_cap
         if cap is not None:
             return min(c_i, cap)
-        if c_i < _CLUSTER_INDEX_MAX and not self.mean_field_pattern_is_degenerate(ion):
+        # Reached only for a multi-loop pattern (`mean_field_deq` matches ``m``
+        # otherwise), where `mean_field_pattern_is_degenerate` is this very
+        # comparison; asking it would score the pattern a second time.
+        if c_i < _CLUSTER_INDEX_MAX:
             return c_i
         raise ValueError(
             f"the mean-field damage pattern is fully clustered at {ion.Z}-{ion.A} "
             f"{ion.energy_MeV_u:g} MeV/u (1 - C_I is below the float64 bound "
             f"{1.0 - _CLUSTER_INDEX_MAX:g}), so D_eq = C_g^-1(C_I) cannot be "
-            "inverted. Reachable only on the multi-loop branch: below 2.206 MeV/u "
-            "the pattern is a single loop and LEM4.mean_field_deq matches its "
-            "Poisson mean instead, which does not saturate. Use "
-            "cluster_index_model='discrete' or 'discrete_mc', or set "
-            "legacy_trip98_cluster_index_cap=0.95 to clip the index at that cap."
+            "inverted. Reachable only with lattice_registration='centred' on the "
+            "multi-loop branch (below 2.206 MeV/u LEM4.mean_field_deq matches the "
+            "single loop's Poisson mean instead). Use the default "
+            "lattice_registration='marginalised', or cluster_index_model='discrete' "
+            "/ 'discrete_mc'."
         )
 
     def single_traversal_log_kill(self, ion: Ion) -> float:

@@ -28,13 +28,17 @@ from pyradbio.core.cell import CellTarget
 from pyradbio.core.lq import dose_for_survival
 from pyradbio.core.photon import ClusterParameters, PhotonParameters
 from pyradbio.core.radiation import Ion, RadiationField, SpectrumComponent
+from pyradbio.models.lem import lem4 as lem4_module
 from pyradbio.models.lem.lem4 import (
     _CLUSTER_INDEX_TRIP98_LEGACY,
+    _CORE_HALF_SUBVOX,
     _DISCRETE_N_IMPACT,
     DSB_PER_GY_CELL,
     DSB_PER_GY_PER_LOOP,
     LEM4,
     SUBVOLUME_SIDE_NM,
+    _eta,
+    _sliding_box_sums,
 )
 from pyradbio.track.scholz_kraft import ScholzKraftRadialDose
 from pyradbio.track.stopping_power import SimpleBetheStoppingPower, energy_for_let_MeV_u
@@ -131,14 +135,17 @@ def test_lem4_rejects_lethal_central_initial_slope() -> None:
         LEM4(photon=V79, cell=V79_CELL, initial_slope_model="lethal_central")
 
 
-def test_lem4_numba_engine_matches_numpy() -> None:
-    """The compiled parallel kernel agrees with the NumPy path to <0.5% on RBE_alpha."""
+@pytest.mark.parametrize("registration", ["marginalised", "centred"])
+def test_lem4_numba_engine_matches_numpy(registration: str) -> None:
+    """The compiled parallel kernel agrees with the NumPy path to <0.5% on RBE_alpha,
+    for both lattice registrations (each has its own scoring branch in the kernel)."""
     from pyradbio.models.lem._lem4_kernel import HAVE_NUMBA
 
     if not HAVE_NUMBA:
         pytest.skip("numba (fast extra) not installed")
-    lnp = LEM4(photon=V79, cell=V79_CELL, engine="numpy")
-    lnb = LEM4(photon=V79, cell=V79_CELL, engine="numba")
+    kw = dict(photon=V79, cell=V79_CELL, lattice_registration=registration)
+    lnp = LEM4(**kw, engine="numpy")  # type: ignore[arg-type]
+    lnb = LEM4(**kw, engine="numba")  # type: ignore[arg-type]
     assert lnp._use_numba() is False
     assert lnb._use_numba() is True
     for let in (30.0, 90.0, 200.0):
@@ -167,23 +174,247 @@ def test_lem4_overkill_region_has_no_jumping() -> None:
     """The deep-overkill rise (very high LET / low energy) is smooth.
 
     As the delta-ray range drops below the 540 nm subvolume the track collapses
-    into one loop column and ``C_I -> 1``; without the legacy TRiP98 cap the raw
-    RBE_alpha jumps ~40% between adjacent energies. A radioresistant cell (small
+    into one loop column and ``C_I -> 1``; on a single centred lattice, uncapped, the
+    raw RBE_alpha jumps ~40% between adjacent energies. A radioresistant cell (small
     alpha_x) amplifies it most.
 
-    This is a statement about the *legacy* configuration, so it is pinned to it.
-    The uncapped default has no such jump -- below 2.206 MeV/u it reaches ``D_eq``
-    by matching the single loop's Poisson mean (`LEM4.mean_field_deq`), which
-    is smooth in energy because ``m`` is -- but it lands several times above the
-    TRiP98 tables, so the smoothness is not by itself evidence of correctness.
+    The default marginalises the lattice phase and needs no cap for this; the legacy
+    configuration (centred lattice + 0.95 cap) is checked alongside because it is kept
+    reachable. Smoothness is not by itself evidence of correctness.
     """
     photon = PhotonParameters(alpha_x=0.02, beta_x=0.005, D_t=20.0)
-    lem = LEM4(photon=photon, cell=CellTarget(5.0), legacy_trip98_cluster_index_cap=0.95)
     energies = np.geomspace(1.2, 12.0, 24)
-    rbe = np.array([lem.alpha_beta(Ion(6, 12, float(e))).alpha / photon.alpha_x for e in energies])
-    rising = rbe[: int(np.argmax(rbe)) + 1]  # deep-overkill up to the interior peak
-    ratios = rising[1:] / rising[:-1]
-    assert ratios.min() > 0.95, f"overkill jumping: min rise ratio {ratios.min():.3f} in {rising}"
+    legacy = LEM4(
+        photon=photon,
+        cell=CellTarget(5.0),
+        lattice_registration="centred",
+        legacy_trip98_cluster_index_cap=0.95,
+    )
+    for lem in (LEM4(photon=photon, cell=CellTarget(5.0)), legacy):
+        rbe = np.array(
+            [lem.alpha_beta(Ion(6, 12, float(e))).alpha / photon.alpha_x for e in energies]
+        )
+        rising = rbe[: int(np.argmax(rbe)) + 1]  # deep-overkill up to the interior peak
+        ratios = rising[1:] / rising[:-1]
+        assert ratios.min() > 0.95, (
+            f"overkill jumping: min rise ratio {ratios.min():.3f} in {rising}"
+        )
+
+
+# ---- giant-loop lattice registration of the mean field ------------------
+def test_sliding_box_sums_average_a_lattice_sum_over_every_phase() -> None:
+    """The identity the phase marginalisation rests on, on a field small enough to
+    enumerate: a tiling's sum of ``f(box sum)``, averaged over all ``w^2`` offsets of
+    the tiling, equals the sum of ``f`` over every ``w x w`` window divided by ``w^2``.
+
+    ``f`` is nonlinear (the Poisson damage probability), so this is not just dose
+    conservation, which is asserted separately below.
+    """
+    rng = np.random.default_rng(0)
+    n, w = 12, 4
+    field = rng.random((n, n)) * 3.0
+    sums = _sliding_box_sums(field, w)
+    assert sums.shape == (n + w - 1, n + w - 1)
+    # every cell lies in exactly w^2 windows
+    assert sums.sum() == pytest.approx(w * w * field.sum(), rel=1e-12)
+
+    def damaged(m: np.ndarray) -> np.ndarray:
+        return 1.0 - np.exp(-m)
+
+    padded = np.zeros((n + 2 * w, n + 2 * w))
+    padded[w : w + n, w : w + n] = field
+    total = 0.0
+    for px, py in itertools.product(range(w), repeat=2):
+        tiles = padded[px : px + n + w, py : py + n + w].reshape((n + w) // w, w, (n + w) // w, w)
+        total += float(damaged(tiles.sum(axis=(1, 3))).sum())
+    assert float(damaged(sums).sum()) / (w * w) == pytest.approx(total / (w * w), rel=1e-12)
+
+
+def test_lattice_registration_validation() -> None:
+    """Marginalised by default; the centred lattice stays reachable; typos are rejected."""
+    assert LEM4(photon=V79, cell=V79_CELL).lattice_registration == "marginalised"
+    assert (
+        LEM4(photon=V79, cell=V79_CELL, lattice_registration="centred").lattice_registration
+        == "centred"
+    )
+    with pytest.raises(ValueError, match="lattice_registration"):
+        LEM4(photon=V79, cell=V79_CELL, lattice_registration="corner")  # type: ignore[arg-type]
+
+
+def _explicit_lattice_pattern(lem: LEM4, ion: Ion, *, step_um: float) -> tuple[float, float]:
+    """``(N_dmg, N_cDSB)`` [um^2] averaged over every lattice offset, by binning.
+
+    Independent of `LEM4._damage_pattern`'s summed-area route: the eta-enhanced
+    yield is put on the model's fine grid and, for each of the ``(l_DSB / step)^2``
+    lattice offsets, binned into that lattice's subvolumes with ``np.bincount``. No
+    penumbra term, so only valid when the whole profile fits inside the grid.
+    """
+    ell = SUBVOLUME_SIDE_NM * 1.0e-3
+    w = round(ell / step_um)
+    nsub = 2 * _CORE_HALF_SUBVOX + 1
+    n = nsub * w
+    xs = (np.arange(n) - 0.5 * n + 0.5) * step_um
+    r, dose, _r_min, r_top = lem._local_dose_profile(ion)
+    assert r_top < xs[-1], "profile does not fit the test grid"
+    rr = np.hypot(*np.meshgrid(xs, xs))
+    d = np.exp(np.interp(np.log(np.maximum(rr, r[0])), np.log(r), np.log(dose)))
+    d = np.where(rr > r_top, 0.0, d)
+    yield_ = (DSB_PER_GY_PER_LOOP / (ell * ell)) * _eta(d) * d * step_um * step_um
+    cells = np.arange(n)
+    dmg, cdsb = 0.0, 0.0
+    for px, py in itertools.product(range(w), repeat=2):
+        ix, iy = (cells + px) // w, (cells + py) // w
+        m = np.bincount((ix[:, None] * (nsub + 1) + iy[None, :]).ravel(), weights=yield_.ravel())
+        dmg += float((1.0 - np.exp(-m)).sum())
+        cdsb += float((1.0 - np.exp(-m) * (1.0 + m)).sum())
+    return ell * ell * dmg / (w * w), ell * ell * cdsb / (w * w)
+
+
+@pytest.mark.parametrize("energy", [1.0, 2.5])
+def test_mean_field_pattern_is_the_average_over_explicit_lattice_offsets(
+    energy: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The marginalised loop counts equal an explicit average over shifted lattices.
+
+    The reference bins the same yield into one lattice per offset
+    (`_explicit_lattice_pattern`), so it shares neither the summed-area table nor
+    the window bookkeeping with the model. Run on an 18 nm grid so that all 900
+    offsets can be enumerated: at equal step the two are the same sum, and must agree
+    to rounding, not to a quadrature tolerance. Compared on the unclustered area
+    ``N_dmg - N_cDSB`` as well as on ``N_dmg``: the cluster index is near 1 here and
+    ``D_eq`` reads its complement.
+
+    One energy on each side of 2.206 MeV/u, where the centred lattice changes regime.
+    """
+    monkeypatch.setattr(lem4_module, "_FINE_STEP_NM", 18.0)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP, engine="numpy")
+    ion = Ion(6, 12, energy)
+    n_dmg, n_cdsb, _ = lem._damage_pattern(ion)
+    ref_dmg, ref_cdsb = _explicit_lattice_pattern(lem, ion, step_um=18.0e-3)
+    assert n_dmg == pytest.approx(ref_dmg, rel=1e-9)
+    assert n_dmg - n_cdsb == pytest.approx(ref_dmg - ref_cdsb, rel=1e-9)
+    # ...and it is not what the single centred lattice gives.
+    centred = dataclasses.replace(lem, lattice_registration="centred")
+    c_dmg, c_cdsb, _ = centred._damage_pattern(ion)
+    assert c_dmg - c_cdsb != pytest.approx(n_dmg - n_cdsb, rel=0.2)
+
+
+def test_marginalised_pattern_is_converged_in_the_grid_step(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Halving the 3 nm step moves the single-traversal effect by well under 1%.
+
+    Judged on ``N_1`` (what ``alpha_I`` reads) and on ``1 - C_I`` (what ``D_eq``
+    reads), never on ``C_I``. 1.5 MeV/u carbon is inside the band the centred lattice
+    got wrong; its 0.18 um track is the narrow-profile case for a 3 nm grid.
+    """
+    ion = Ion(6, 12, 1.5)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP, engine="numpy")
+    n_1, u = lem.single_traversal_log_kill(ion), 1.0 - lem.cluster_index(ion)
+    monkeypatch.setattr(lem4_module, "_FINE_STEP_NM", 1.5)
+    fine_n_1, fine_u = lem.single_traversal_log_kill(ion), 1.0 - lem.cluster_index(ion)
+    assert n_1 == pytest.approx(fine_n_1, rel=3e-3)
+    assert u == pytest.approx(fine_u, rel=5e-3)
+
+
+def test_unclustered_fraction_does_not_collapse_below_the_single_loop_energy() -> None:
+    """``1 - C_I`` stays resolved and smooth where the centred lattice lost it.
+
+    With the track on a subvolume centre every isolated DSB is profile spilling over
+    the subvolume boundary, and the spill vanishes once ``r_max + 8 sigma`` drops below
+    half a side (2.206 MeV/u): ``1 - C_I`` fell six orders of magnitude between 4 and
+    1.5 MeV/u and ``D_eq`` ran away with it. Averaged over the lattice phase a narrow
+    track still straddles a loop boundary for part of the unit cell, so the
+    unclustered fraction shrinks with the track width instead of vanishing.
+    """
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
+    energies = [0.5, 0.8, 1.2, 1.5, 1.8, 2.0, 2.2, 2.3, 2.5, 2.8, 3.2, 4.0]
+    unclustered = [1.0 - lem.cluster_index(Ion(6, 12, e)) for e in energies]
+    assert unclustered == sorted(unclustered), f"1 - C_I not monotone in energy: {unclustered}"
+    assert unclustered[0] > 1.0e-2
+    steps = [b / a for a, b in itertools.pairwise(unclustered)]
+    assert max(steps) < 2.2, f"1 - C_I jumps between neighbouring energies: {steps}"
+
+    d_eq = [lem.mean_field_deq(Ion(6, 12, e)) for e in energies]
+    assert d_eq == sorted(d_eq, reverse=True), f"D_eq not monotone in energy: {d_eq}"
+    assert max(a / b for a, b in itertools.pairwise(d_eq)) < 1.25
+
+    # The centred lattice, kept as an option, still shows the collapse.
+    centred = dataclasses.replace(lem, lattice_registration="centred")
+    assert 1.0 - centred.cluster_index(Ion(6, 12, 1.5)) < 1.0e-6
+
+
+def test_rbe_alpha_has_no_local_maximum_in_the_overkill_band() -> None:
+    """Past its peak, ``RBE_alpha`` falls monotonically with LET -- no second maximum.
+
+    The centred lattice put a spurious local maximum at ~430-450 keV/um (carbon,
+    2.2-2.5 MeV/u), exactly where the profile first fits inside one subvolume; the
+    0.95 cluster-index cap existed to hide it. Stated on our own output: over
+    1-6.5 MeV/u (LET ~650 down to ~225 keV/um, all beyond the peak) the curve must be
+    monotone, and smooth enough that no neighbouring pair of points differs by more
+    than the grid spacing explains.
+    """
+    energies = [1.0, 1.2, 1.5, 1.8, 2.0, 2.2, 2.3, 2.5, 2.8, 3.2, 4.0, 5.0, 6.5]
+    ions = [Ion(6, 12, e) for e in energies]
+    lets = [_SP.let_keV_um(ion) for ion in ions]
+    assert lets == sorted(lets, reverse=True) and lets[-1] > 200.0
+
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
+    rbe = [lem.initial_slope(ion) / V79.alpha_x for ion in ions]
+    assert rbe == sorted(rbe), f"RBE_alpha is not monotone beyond the peak: {rbe}"
+    steps = [b / a for a, b in itertools.pairwise(rbe)]
+    assert max(steps) < 1.13, f"RBE_alpha jumps in the overkill band: {steps}"
+    # no kink either: the logarithmic slope d ln RBE / d ln E changes gradually
+    slopes = [
+        math.log(b / a) / math.log(eb / ea)
+        for (ea, a), (eb, b) in itertools.pairwise(zip(energies, rbe, strict=True))
+    ]
+    below_peak = slopes[: energies.index(4.0)]  # the slope turns over towards the peak
+    assert max(abs(b - a) for a, b in itertools.pairwise(below_peak)) < 0.08, slopes
+
+    # The centred lattice without the cap has the bump this test is about.
+    centred = dataclasses.replace(lem, lattice_registration="centred")
+    bumped = [centred.initial_slope(ion) / V79.alpha_x for ion in ions]
+    assert bumped != sorted(bumped), "the centred lattice no longer shows the bump"
+
+
+def test_default_needs_no_cluster_index_cap() -> None:
+    """The cap is off by default and the default never comes near it being needed.
+
+    ``_mean_field_cluster_index_for_inversion`` raises rather than clips when
+    ``1 - C_I`` is unresolvable. Marginalised, that does not happen for any tabulated
+    ion: the most clustered track here still leaves ``1 - C_I`` near 1e-2, thirteen
+    orders above the float64 guard.
+    """
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
+    assert lem.legacy_trip98_cluster_index_cap is None
+    for ion in (Ion(6, 12, 0.126), Ion(10, 20, 0.2), Ion(18, 40, 0.5), Ion(1, 1, 0.126)):
+        assert not lem.mean_field_pattern_is_degenerate(ion)
+        assert 1.0 - lem.cluster_index(ion) > 1.0e-3
+        alpha = lem.initial_slope(ion)
+        assert math.isfinite(alpha) and alpha > 0.0
+
+
+def test_initial_slope_scores_the_damage_pattern_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One ``alpha_I`` costs one pattern, not two.
+
+    The degeneracy guard of the ``C_g^-1`` inversion used to re-score the whole
+    pattern to learn what the cluster index it was handed already says.
+    """
+    calls = 0
+    original = LEM4._damage_pattern
+
+    def counting(self: LEM4, ion: Ion) -> tuple[float, float, float]:
+        nonlocal calls
+        calls += 1
+        return original(self, ion)
+
+    monkeypatch.setattr(LEM4, "_damage_pattern", counting)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
+    for energy in (1.0, 10.0):
+        calls = 0
+        assert lem.initial_slope(Ion(6, 12, energy)) > 0.0
+        assert calls == 1, f"{calls} pattern evaluations at {energy} MeV/u"
 
 
 # ---- GLOBLE per-loop effect model (Friedrich, Durante & Scholz 2012) ----
@@ -466,12 +697,12 @@ def test_golden_lem4_reproduces_friedrich2012_v79_carbon_figure3() -> None:
     (-1%); the point-by-point digitized comparison shows near-quantitative
     agreement.
     """
-    # Fig. 3 runs into deep overkill (its lowest LET points are ~0.4 MeV/u carbon),
-    # where C_I saturates. The uncapped default is well posed there (it matches the
-    # loop's Poisson mean instead) but runs far above the published line, so
-    # reproducing Fig. 3 REQUIRES the legacy TRiP98-tuned cap. Pinning it here
-    # records exactly that: the match is contingent on that constant, not derived.
-    lem = LEM4(photon=V79, cell=V79_CELL, legacy_trip98_cluster_index_cap=0.95)
+    # Fig. 3 runs into deep overkill (its lowest LET points are ~0.4 MeV/u carbon).
+    # The default (lattice phase marginalised, no cluster-index cap) reproduces the
+    # line there; the centred lattice needed the TRiP98-tuned 0.95 cap to do so
+    # (measured RMS against the model line, RBE_alpha / RBE_10: 0.114 / 0.059 here,
+    # 0.117 / 0.036 centred + cap, 0.223 / 0.135 centred uncapped).
+    lem = LEM4(photon=V79, cell=V79_CELL)
 
     model_alpha = f12.get_curve("fig3_v79_rbe_vs_let", series="calc", variant="rbe_alpha")
     rms_model_alpha, n_model_alpha = _rms_alpha_vs_curve(lem, 6, 12, V79.alpha_x, model_alpha)
@@ -527,8 +758,10 @@ def test_golden_lem4_discrete_cluster_index_matches_pfuhl() -> None:
     Reference: Pfuhl, Friedrich & Scholz 2019/2020 (Radiat. Res. 193:130,
     doi:10.1667/RR15456.1, Table 3): 12C 2.5 MeV/u (LET ~437) C_I ~0.80 and 20Ne
     31 MeV/u (LET ~183) C_I ~0.19. The discrete average-of-ratios reproduces them, while
-    the mean-field `cluster_index` ratio-of-averages over-clusters (~0.99 / ~0.31) --
-    this asserts the discrete value both matches Pfuhl and sits well below the mean-field.
+    the mean-field `cluster_index` sits above them (0.86 / 0.28 with the lattice phase
+    marginalised, 0.99 / 0.31 on the earlier centred lattice) -- this asserts the
+    discrete value both matches Pfuhl and sits below the mean field. The remaining gap
+    is the eta placement (LEM_IV_OPEN_CHOICES.md entry 2.4).
     Seed-pinned; MC scatter is < 0.004 over seeds at this realisation count.
     """
     lem = LEM4(photon=V79, cell=V79_CELL)
@@ -540,8 +773,12 @@ def test_golden_lem4_discrete_cluster_index_matches_pfuhl() -> None:
     assert 0.70 <= c_carbon <= 0.82, f"12C discrete C_I={c_carbon:.3f} not near Pfuhl 0.80"
     assert 0.16 <= c_neon <= 0.23, f"20Ne discrete C_I={c_neon:.3f} not near Pfuhl 0.19"
     # the mean-field areal index over-clusters -- the whole reason this method exists
-    assert c_carbon < lem.cluster_index(carbon) - 0.15
-    assert c_neon < lem.cluster_index(neon) - 0.08
+    assert c_carbon < lem.cluster_index(carbon) - 0.08
+    assert c_neon < lem.cluster_index(neon) - 0.05
+    # ...and did so far more on the centred lattice, where carbon was all but saturated
+    centred = dataclasses.replace(lem, lattice_registration="centred")
+    assert centred.cluster_index(carbon) > 0.98
+    assert lem.cluster_index(carbon) < 0.90
 
 
 def _ion_for_let(z: int, a: int, let: float) -> Ion | None:
@@ -615,10 +852,9 @@ def test_golden_lem4_reproduces_elsasser2010_v79_figure4a() -> None:
     v79 = es10.FIGURE_INPUTS["fig4a_v79"]
     photon = PhotonParameters(alpha_x=v79.alpha_x, beta_x=v79.beta_x, D_t=v79.D_t)
     cell = CellTarget(v79.nucleus_radius_um, effective_size_factor=v79.effective_size_factor)
-    # Legacy-capped for the same reason as the Fig. 4b golden below: the digitized
-    # series reach below 2.206 MeV/u, where C_I saturates, and matching the
-    # published line there is contingent on the TRiP98-tuned cap.
-    lem = LEM4(photon=photon, cell=cell, legacy_trip98_cluster_index_cap=0.95)
+    # The default configuration: lattice phase marginalised, no cluster-index cap
+    # (measured RMS against the model lines: protons 0.16, helium 0.48).
+    lem = LEM4(photon=photon, cell=cell)
 
     def clip(curve: es10.Elsasser2010Curve, let_max: float) -> es10.Elsasser2010Curve:
         xy = [(x, y) for x, y in zip(curve.x, curve.y, strict=True) if x <= let_max]
@@ -679,18 +915,15 @@ def test_golden_lem4_reproduces_elsasser2010_hsg_figure4b(particle: str, z: int,
     hsg = es10.FIGURE_INPUTS["fig4b_hsg"]
     photon = PhotonParameters(alpha_x=hsg.alpha_x, beta_x=hsg.beta_x, D_t=hsg.D_t)
     cell = CellTarget(hsg.nucleus_radius_um, effective_size_factor=hsg.effective_size_factor)
-    # Legacy-capped for the same reason as the Friedrich Fig. 3 golden: the helium
-    # series runs past the point where the whole profile fits inside one giant loop
-    # and the single-central-traversal mean field has no cluster index to give.
-    # Reproducing the published line there is contingent on the TRiP98-tuned cap.
-    lem = LEM4(photon=photon, cell=cell, legacy_trip98_cluster_index_cap=0.95)
+    # The default configuration: lattice phase marginalised, no cluster-index cap.
+    lem = LEM4(photon=photon, cell=cell)
 
     alpha_model = es10.get_curve(
         "fig4b_hsg_rbe_vs_let", particle=particle, series="calc", variant="model_rbe_alpha"
     )
     rms_alpha, n_alpha = _rms_alpha_vs_curve(lem, z, a, hsg.alpha_x, alpha_model)
     assert n_alpha >= 120, f"too few comparable RBE_alpha points ({n_alpha})"
-    # Measured RMS is 0.12 (carbon) and 0.18 (helium); the bound is kept tight so
+    # Measured RMS is 0.14 (carbon) and 0.22 (helium); the bound is kept tight so
     # it protects. See the y-axis notes in the elsasser2010 module docstring.
     assert rms_alpha < 0.25, f"{particle} RBE_alpha RMS vs Fig. 4b model line = {rms_alpha:.3f}"
 
@@ -699,7 +932,7 @@ def test_golden_lem4_reproduces_elsasser2010_hsg_figure4b(particle: str, z: int,
     )
     rms_rbe10, n_rbe10 = _rms_rbe10_vs_curve(lem, z, a, hsg.alpha_x, hsg.beta_x, rbe10_model)
     assert n_rbe10 >= 120, f"too few comparable RBE_10 points ({n_rbe10})"
-    # Measured RMS is 0.05 (carbon) and 0.15 (helium).
+    # Measured RMS is 0.06 (carbon) and 0.13 (helium).
     assert rms_rbe10 < 0.22, f"{particle} RBE_10 RMS vs Fig. 4b model line = {rms_rbe10:.3f}"
 
     # Helium carries 13 RBE_alpha / 12 RBE_10 points, carbon 16 / 16 -- every
@@ -827,18 +1060,26 @@ def test_sub_mev_tracks_are_scored_not_dropped(energy: float) -> None:
     assert in_nuc > 0.0, "the track deposits no dose inside the nucleus"
     assert n_cdsb > 0.0
 
-    # The whole profile fits in one giant loop, so C_I saturates -- but the pattern
-    # is still one Poisson loop with a finite mean, and D_eq matches that mean
-    # instead of inverting the saturated index. The default path must therefore
-    # return a number here, which is what TRiP98 tabulating these energies requires.
-    assert lem.pattern_is_single_loop(ion)
-    m = lem.single_loop_dsb_mean(ion)
-    assert m > 0.0 and math.isfinite(m)
-    assert math.isclose(
-        lem.mean_field_deq(ion), lem.photon_equivalent_dose_from_dsb_mean(m), rel_tol=1e-12
-    )
+    # Averaged over the lattice phase the narrow track still straddles a loop
+    # boundary for part of the unit cell, so 1 - C_I stays resolved and the default
+    # path returns a number here, which TRiP98 tabulating these energies requires.
+    assert not lem.mean_field_pattern_is_degenerate(ion)
+    assert 1.0 - lem.cluster_index(ion) > 1.0e-3
     alpha_mf = lem.initial_slope(ion)
     assert math.isfinite(alpha_mf) and alpha_mf > 0.0
+
+    # On the centred lattice the whole profile fits in one giant loop, so C_I
+    # saturates -- but the pattern is still one Poisson loop with a finite mean, and
+    # D_eq matches that mean instead of inverting the saturated index.
+    centred = dataclasses.replace(lem, lattice_registration="centred")
+    assert centred.pattern_is_single_loop(ion)
+    m = centred.single_loop_dsb_mean(ion)
+    assert m > 0.0 and math.isfinite(m)
+    assert math.isclose(
+        centred.mean_field_deq(ion), centred.photon_equivalent_dose_from_dsb_mean(m), rel_tol=1e-12
+    )
+    alpha_centred = centred.initial_slope(ion)
+    assert math.isfinite(alpha_centred) and alpha_centred > 0.0
 
     # ...as do the estimators that resolve 1 - C_I by marginalising over the lattice.
     mc = dataclasses.replace(
@@ -850,7 +1091,8 @@ def test_sub_mev_tracks_are_scored_not_dropped(energy: float) -> None:
 
 
 def test_the_two_deq_routes_agree_across_the_single_loop_seam() -> None:
-    """No step where ``mean_field_deq`` switches from matching ``m`` to inverting ``C_g``.
+    """No step where the centred lattice's ``mean_field_deq`` switches from matching
+    ``m`` to inverting ``C_g``.
 
     The two are the same equation -- ``C_g`` is strictly monotone in the photon
     loop's Poisson mean alone, so matching ``C_I`` and matching ``m`` coincide
@@ -863,7 +1105,7 @@ def test_the_two_deq_routes_agree_across_the_single_loop_seam() -> None:
     and 2.5 MeV/u as penumbra loops appear and ``C_I`` comes off saturation, so a
     loose bracket would test nothing.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP, lattice_registration="centred")
     below, above = Ion(6, 12, 2.2055), Ion(6, 12, 2.2065)
     assert lem.pattern_is_single_loop(below)
     assert not lem.pattern_is_single_loop(above)
@@ -884,21 +1126,21 @@ def test_rbe_alpha_is_smooth_through_the_sub_mev_band() -> None:
     put a non-monotone notch in it. ``RBE_alpha`` here is a smooth shallow
     minimum, so consecutive ratios stay near 1.
 
-    Scored under ``legacy_trip98_cluster_index_cap`` because that is the only
-    configuration whose *mean field* returns a number across this whole band: the
-    single-central-traversal pattern is degenerate here (see
-    `LEM4.mean_field_pattern_is_degenerate`). The defect this test guards is
-    in the radial scoring domain, which is upstream of that and shared by every
-    configuration, so the legacy cap is the right lens for it.
+    The defect this test guards is in the radial scoring domain, upstream of the
+    lattice and shared by every configuration, so the default and the legacy
+    configuration (centred lattice + 0.95 cap) are both checked.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP, legacy_trip98_cluster_index_cap=0.95)
     energies = [0.126, 0.158, 0.2, 0.251, 0.316, 0.398, 0.501]
-    rbe = [lem.initial_slope(Ion(6, 12, e)) / V79.alpha_x for e in energies]
-
-    steps = [b / a for a, b in itertools.pairwise(rbe)]
-    assert max(steps) < 1.10 and min(steps) > 0.90, (
-        f"RBE_alpha jumps through the sub-MeV band: {dict(zip(energies, rbe, strict=True))}"
+    default = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
+    legacy = dataclasses.replace(
+        default, lattice_registration="centred", legacy_trip98_cluster_index_cap=0.95
     )
+    for lem in (default, legacy):
+        rbe = [lem.initial_slope(Ion(6, 12, e)) / V79.alpha_x for e in energies]
+        steps = [b / a for a, b in itertools.pairwise(rbe)]
+        assert max(steps) < 1.10 and min(steps) > 0.90, (
+            f"RBE_alpha jumps through the sub-MeV band: {dict(zip(energies, rbe, strict=True))}"
+        )
 
 
 # ---- full-simulation initial slope (the TRiP98 extraction protocol) -----
@@ -922,14 +1164,14 @@ def test_full_simulation_lifts_alpha_where_the_response_saturates() -> None:
     our analytic one below ~1 MeV/u, and it has to switch off at low LET, where the
     response is convex and the two agree closely.
 
-    Measured against the LEGACY-capped analytic slope. That matters: the lift is a
-    *ratio*, and the 0.95 cap held the analytic denominator down. Without it the
-    denominator is the raw (near-saturated) mean field, the ratio drops below 1,
-    and the statement being tested here -- about the extraction protocol -- would
-    be swamped by the cap's effect on the reference. See
+    The lift is a *ratio* to the analytic slope, so it depends on what supplies the
+    denominator: 1.08 at 1 MeV/u against the default (lattice phase marginalised),
+    1.13 against the earlier centred lattice under its 0.95 cap. The fitted slope
+    itself does not depend on either (it samples track positions). At 20 MeV/u the two
+    slopes agree to 0.6% (2.8% on the centred lattice). See
     docs/references/LEM_IV_Friedrich2012.md.
     """
-    kw = dict(photon=V79, cell=V79_CELL, stopping_power=_SP, legacy_trip98_cluster_index_cap=0.95)
+    kw = dict(photon=V79, cell=V79_CELL, stopping_power=_SP)
     slope = LEM4(**kw)
     full = LEM4(**kw, initial_slope_model="full_simulation")
 
@@ -954,9 +1196,8 @@ def test_full_simulation_lifts_alpha_where_the_response_saturates() -> None:
     assert lower[-1] < lower[0], f"overkill concavity gone from the lower window: {lower}"
 
     # ...and alpha survives the window choice even though beta does not: 0.6312 on an
-    # absolute 0.4-3.0 Gy window against 0.6172 on the D_t-relative one, a 2.2% move, both well
-    # above the
-    # analytic 0.5468. The linear term is what the TRiP98 low-energy reproduction
+    # absolute 0.4-3.0 Gy window against 0.6172 on the D_t-relative one, a 2.2% move, both
+    # above the analytic 0.571. The linear term is what the TRiP98 low-energy reproduction
     # rests on, and it is the robust half.
     alpha_old, _b = full.local_dose_mc_alpha_beta(
         overkill, doses_Gy=(0.4, 0.8, 1.2, 1.6, 2.0, 2.5, 3.0), seed=0
@@ -1007,22 +1248,13 @@ def test_full_simulation_lift_is_cell_dependent() -> None:
     fixed *dose*, so how much saturation curvature falls inside it depends on the
     cell's own photon parameters. V79 lifts ~1.1x at 1 MeV/u; the radioresistant
     late-responding parameterisation of TRiP's spinal-cord file (a 60x smaller
-    ``alpha_x``) lifts ~1.4x on the identical track.
-
-    Legacy-capped for the same reason as
-    ``test_full_simulation_lifts_alpha_where_the_response_saturates``: the lift is
-    a ratio whose denominator the cap controls.
+    ``alpha_x``) lifts ~1.7x on the identical track.
     """
     resistant = PhotonParameters(alpha_x=0.003, beta_x=0.0015, D_t=22.0)
     ion = Ion(6, 12, 1.0)
 
     def lift(photon: PhotonParameters, cell: CellTarget) -> float:
-        kw = dict(
-            photon=photon,
-            cell=cell,
-            stopping_power=_SP,
-            legacy_trip98_cluster_index_cap=0.95,
-        )
+        kw = dict(photon=photon, cell=cell, stopping_power=_SP)
         return LEM4(**kw, initial_slope_model="full_simulation").initial_slope(ion) / LEM4(
             **kw
         ).initial_slope(ion)
@@ -1058,9 +1290,7 @@ def test_mean_effect_drops_the_poisson_saturation_factor() -> None:
     ``N_1`` -- rather than against a hard-coded number -- is what makes this a test
     of the formula and not of one operating point.
     """
-    # Legacy-capped so 1 MeV/u carbon stays in range: the claim is about the
-    # survival convention, which sits downstream of whatever supplies C_I.
-    kw = dict(photon=V79, cell=V79_CELL, stopping_power=_SP, legacy_trip98_cluster_index_cap=0.95)
+    kw = dict(photon=V79, cell=V79_CELL, stopping_power=_SP)
     sat = LEM4(**kw)
     lin = LEM4(**kw, survival_convention="mean_effect")
 
@@ -1091,16 +1321,7 @@ def test_mean_effect_loses_the_overkill_ceiling() -> None:
     nucleus gives ``N_1 = 1.43``; the same curve on its own 5 um nucleus gives 0.36.
     """
     photon = PhotonParameters(alpha_x=0.0081, beta_x=0.0033, D_t=30.0)
-    # Legacy-capped: 20Ne at 2 MeV/u is inside the degenerate band (the whole
-    # profile fits in one giant loop), so the uncapped mean field has no C_I to
-    # give. The claim under test is about the survival convention, which is
-    # downstream of C_I and unaffected by which value supplies it.
-    kw = dict(
-        photon=photon,
-        cell=CellTarget(2.5),
-        stopping_power=_SP,
-        legacy_trip98_cluster_index_cap=0.95,
-    )
+    kw = dict(photon=photon, cell=CellTarget(2.5), stopping_power=_SP)
     sat, lin = LEM4(**kw), LEM4(**kw, survival_convention="mean_effect")
     ion = Ion(10, 20, 2.0)
 
@@ -1194,6 +1415,7 @@ def test_discrete_cluster_index_model_is_not_clipped_onto_the_mean_field() -> No
         cell=CellTarget(5.0),
         stopping_power=_SP,
         survival_convention="mean_effect",
+        lattice_registration="centred",
         legacy_trip98_cluster_index_cap=_CLUSTER_INDEX_TRIP98_LEGACY,
     )
     mf = LEM4(**kw)
@@ -1227,12 +1449,13 @@ def test_discrete_mc_cluster_index_model_is_seeded() -> None:
     assert a.initial_slope(ion) != pytest.approx(mean_field.initial_slope(ion), rel=1e-6), (
         "the sampled estimator is not reaching the RBE path"
     )
-    # The two differ for a structural reason, not a numerical one: at 1 MeV/u the
-    # mean field's C_I has saturated (1 - C_I = 9e-11), so it reaches D_eq by
-    # matching the single loop's Poisson mean while the sampled estimator inverts
-    # a resolvable index. Same equation, different well-posed route to it.
-    assert LEM4(**kw).pattern_is_single_loop(ion)
-    assert 1.0 - mean_field.cluster_index(ion) < 1.0e-9
+    # Both invert a resolvable index now. On the centred lattice the mean field's C_I
+    # had saturated at 1 MeV/u (1 - C_I ~ 1e-11) and it reached D_eq by matching the
+    # single loop's Poisson mean instead.
+    assert 1.0 - mean_field.cluster_index(ion) > 1.0e-2
+    centred = LEM4(**kw, lattice_registration="centred")
+    assert centred.pattern_is_single_loop(ion)
+    assert 1.0 - centred.cluster_index(ion) < 1.0e-9
 
 
 def test_neither_discrete_estimator_is_pinned_to_the_lattice_registration() -> None:
@@ -1296,18 +1519,29 @@ def test_trip98_composite_switches_on_the_single_loop_criterion() -> None:
     MeV/u band where it is several
     times worse than the mean field.
 
-    **The seam is discontinuous, and no threshold fixes that.** Both estimators are
-    wrong there in opposite directions -- just below the seam the mean field
-    overshoots the table and the sampled discrete one undershoots it -- so the step
-    is the model's own inconsistency surfacing. This asserts the step is bounded
-    and one-signed rather than a smoothness the model does not have.
+    **On the centred lattice the seam is discontinuous, and no threshold fixes that.**
+    The composite was built for that lattice (it is the TRiP98 reconstruction), where
+    the two estimators are wrong at the seam in opposite directions, so the step is the
+    centred mean field's own inconsistency surfacing: bounded and one-signed, which is
+    what is asserted. **With the lattice phase marginalised the step all but closes**
+    (carbon +0.5%, helium and protons about -6%): the deterministic discrete estimator
+    and the mean field then differ only as an average of ratios differs from a ratio
+    of averages, which is the size the Jensen gap actually has.
     """
-    comp = _trip_geometry(cluster_index_model="trip98_composite")
-    discrete = _trip_geometry(cluster_index_model="discrete")
-    mean_field = _trip_geometry(cluster_index_model="mean_field")
-
     eps = 1.0e-3
     floor = 2.206  # where r_max + 8 sigma first exceeds half a 540 nm loop
+
+    default = _trip_geometry(cluster_index_model="trip98_composite")
+    for Z, A in ((1, 1), (2, 4), (6, 12)):
+        below = default.initial_slope(Ion(Z, A, floor - eps))
+        above = default.initial_slope(Ion(Z, A, floor + eps))
+        assert 0.90 < below / above < 1.03, (
+            f"marginalised composite steps by {below / above - 1:+.1%} at the seam for Z={Z}"
+        )
+
+    comp = _trip_geometry(cluster_index_model="trip98_composite", lattice_registration="centred")
+    discrete = _trip_geometry(cluster_index_model="discrete", lattice_registration="centred")
+    mean_field = _trip_geometry(cluster_index_model="mean_field", lattice_registration="centred")
     for Z, A in ((1, 1), (2, 4), (6, 12)):
         below = comp.initial_slope(Ion(Z, A, floor - eps))
         above = comp.initial_slope(Ion(Z, A, floor + eps))

@@ -657,10 +657,19 @@ def test_intertrack_beta_is_flat_at_beta_x_over_a_common_fit_window() -> None:
     flat to 0.2 sigma. The 7% shortfall against ``beta_x`` is the documented
     disk-rim (circle-vs-square) dilution, same as the photon-limit test above.
 
-    Pinned here at LET 55 and 100 only, which cost a few seconds each: the fixed
+    Pinned here at LET 55 and 100 only, which cost well under a minute each: the fixed
     window is *cheap* at high LET (``D_max`` sets the track count), which is why
-    12000 realisations are affordable where the adaptive window at LET 25 needs
-    four minutes for the same precision.
+    60000 realisations are affordable where the adaptive window at LET 25 needs
+    four minutes for a fraction of that.
+
+    100 batches, not 20: the last assertion (the paper's collapse is absent) is a
+    ~0.035 difference against a per-point error of 0.016-0.020 at 20 batches, i.e.
+    2-3 sigma by luck of the draw. The window comes from the single-particle GLOBLE
+    slope, so it shifts when that slope does (1.317 -> 1.389 Gy when the mean field
+    was averaged over the lattice phase), and with it the random stream: at 20 batches
+    ``beta(LET 100)`` read 0.0759 +- 0.0163 on the old window and 0.0389 +- 0.0199 on
+    the new one. At 100 batches it is 0.0341 +- 0.0097 (LET 55: 0.0480 +- 0.0036),
+    3.4 sigma above the paper's 0.0010.
     """
     lem = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP, beta_model="intertrack_mc")
     high = Ion(6, 12, _carbon_energy_for_let(100.0))
@@ -671,11 +680,11 @@ def test_intertrack_beta_is_flat_at_beta_x_over_a_common_fit_window() -> None:
     beta_55, sem_55 = lem.intertrack_mc_beta_jackknife(
         Ion(6, 12, _carbon_energy_for_let(55.0)),
         doses_Gy=window,
-        n_batches=20,
+        n_batches=100,
         realizations_per_batch=600,
     )
     beta_100, sem_100 = lem.intertrack_mc_beta_jackknife(
-        high, doses_Gy=window, n_batches=20, realizations_per_batch=600
+        high, doses_Gy=window, n_batches=100, realizations_per_batch=600
     )
 
     # Flat: no LET dependence once the window is held fixed.
