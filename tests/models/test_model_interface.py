@@ -96,10 +96,10 @@ def test_family_capabilities() -> None:
     assert MKMModel.capabilities == full
     assert RMFModel.capabilities == full
     assert McNamara.capabilities == ModelCapabilities(let_route=True)
-    spectrum = ModelCapabilities(mixed_field=False, spectrum_route=True)
+    spectrum = ModelCapabilities(spectrum_route=True)
     for cls in (MCFMKMModel, ModifiedMKM, IMKModel):
         assert cls.capabilities == spectrum
-    smk = ModelCapabilities(mixed_field=False, lq_exact=False, spectrum_route=True)
+    smk = ModelCapabilities(lq_exact=False, spectrum_route=True)
     assert StochasticMKM.capabilities == smk
     assert OSMK2021.capabilities == smk
     assert KatzCellularModel.capabilities == ModelCapabilities(mixed_field=False, lq_exact=False)
@@ -235,18 +235,19 @@ def test_smk_rbe_inverts_its_own_non_lq_survival() -> None:
     )
 
 
-def test_spectrum_models_refuse_fields_on_every_entry_point() -> None:
+def test_spectrum_models_accept_fields_on_every_entry_point() -> None:
+    """A one-ion field is that ion (mixing rules: test_spectrum_mixed_fields.py)."""
     from pyradbio.models.mkm import StochasticMKM
 
     smk = StochasticMKM.hsg_inaniwa2018()
     field = RadiationField(components=(SpectrumComponent(ion=CARBON, dose_Gy=1.0),))
-    for call in (
-        lambda: smk.survival(field, 1.0),
-        lambda: smk.dose_for_survival(field, 0.1),
-        lambda: smk.rbe_at_survival(field, 0.1),
-    ):
-        with pytest.raises(NotImplementedError):
-            call()
+    assert smk.survival(field, 1.0) == pytest.approx(smk.survival(CARBON, 1.0), rel=1e-12)
+    assert smk.dose_for_survival(field, 0.1) == pytest.approx(
+        smk.dose_for_survival(CARBON, 0.1), rel=1e-12
+    )
+    assert smk.rbe_at_survival(field, 0.1) == pytest.approx(
+        smk.rbe_at_survival(CARBON, 0.1), rel=1e-12
+    )
 
 
 def test_osmk_po2_is_a_keyword_on_every_entry_point() -> None:
