@@ -1040,10 +1040,11 @@ class MCFMKMModel(_SpectrumMKModel):
     def _mixing_quantities(self, ion: Ion) -> tuple[float, ...]:
         """``(alpha, sqrt(beta))``, dose-averaged over a field (Hartzell 2025 eq. 5).
 
-        doi:10.1088/1361-6560/adcfec. Parisi 2022 states no mixed-field rule
-        (its benchmark excludes SOBP data); Hartzell et al. 2025, the paper's
-        own TOPAS implementation, dose-averages ``alpha`` and ``sqrt(beta)``
-        per ion. For this model that is exact, not a convention: ``alpha`` and
+        doi:10.1088/1361-6560/adcfec. Parisi et al. 2022
+        (doi:10.1088/1361-6560/ac7375) states no mixed-field rule -- its
+        benchmark excludes SOBP data (sec. 2.3.2); Hartzell et al. 2025, the
+        TOPAS implementation by the model's group, dose-averages ``alpha``
+        and ``sqrt(beta)`` per ion. For this model that is exact, not a convention: ``alpha`` and
         ``sqrt(beta) = sqrt(beta0) integral c(y) d(y) dy`` are each linear in
         ``d(y)``, so the rule equals the model evaluated on the dose-weighted
         ``d_mix(y)`` (see `field_dose_spectrum`).

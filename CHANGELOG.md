@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+- Mixed radiation fields for the spectrum MKM models: `ModifiedMKM`, `MCFMKMModel`, `StochasticMKM`, `OSMK2021`, `OSMK2023` and `IMKModel` take a `RadiationField` on `alpha_beta`, `survival`, `dose_for_survival`, `rbe_at_survival` and `rbe_at_dose` (with `pO2_mmHg` for OSMK and `schedule` for IMK), binned components integrated on the energy sub-grid; `capabilities.mixed_field` is now true for all six.
+- The field is mixed on its dose-weighted `d(y)`, in the form each paper prints: dose-averaged `z*_1D` for mMKM and IMK (Inaniwa 2010 eq. 8); dose-averaged `z_d,D`, `z*_d,D` and `z_n,D` for SMK (Inaniwa & Kanematsu 2018 eqs. 27-31) and OSMK (Inaniwa 2021 eqs. 21-24, `R` at the field's `z_d,D`); dose-averaged `alpha` and `sqrt(beta)` for MCF MKM (Hartzell 2025 eq. 5).
+- `field_dose_spectrum(field)` on the spectrum MKM models returns the dose-weighted mixed `d(y)` of a field.
+- `micro.multi_event.mixed_single_event_density`: the single-event specific-energy density of a field with several LETs (Sato & Furusawa 2012 eq. 23), used by the SMK `nucleus_treatment="numerical"` route on a field.
+
+### Changed
+- `StochasticMKM.survival_valid_to_Gy`, `StochasticMKM.nucleus_single_event_density` and `oer_at_survival` of the OSMK models accept a `RadiationField` as well as an `Ion`; their first parameter is renamed from `ion` to `field`.
+
 ## [0.1.1] - 2026-11-09
 
 ### Added

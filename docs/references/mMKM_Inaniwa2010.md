@@ -45,6 +45,10 @@ integrated over domain/nucleus geometry.
 - Geometry: domain and nucleus are cylinders/disks perpendicular to the track,
   not spheres (see `SMK_Inaniwa2018.md`, implementation notes, and
   `Microdosimetry.md`).
+- Mixed fields: `MKMModel` and `ModifiedMKM` (hence `IMKModel`) both dose-average
+  `z*_1D` over the field's quadrature nodes (eq. 8), binned components on the
+  energy sub-grid. Eq. (8) is the `y*` of the field's dose-weighted `d(y)`, which
+  is what Kase et al. 2006 measure with a TEPC in the SOBP.
 - pyMKM mapping: `r_d`/`R_n`/`beta0` -> `MKTableParameters`; read
   `z_bar_star_domain` (= `z*_1D`); form `alpha_MKM = alpha0 + beta*z*_1D`. API
   details: [`pyMKM_API.md`](pyMKM_API.md).

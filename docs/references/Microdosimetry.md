@@ -199,6 +199,18 @@ mMKM (Kase 2006 / Hartzell eqs. 10-12):
     y*_D  = y0^2 ∫ (1 - exp(-(y/y0)^2)) d(y)/y dy
     alpha = alpha_ref + beta_ref (y*_D - y*_D,ref) / (KEVUM rho pi r_d^2),   beta = beta_ref
 
+Mixed fields (Hartzell 2025 eq. 5): `p = sum_i D_i p_i / sum_i D_i` for
+`p = y d(y), y_D, y*_D, alpha`, and `beta = (sum_i D_i sqrt(beta_i) / sum_i D_i)^2`,
+summed over the ions scored in a voxel. The `alpha` and `beta` lines are not an
+extra convention on top of the `y d(y)` line: MCF's `alpha` and
+`sqrt(beta) = sqrt(beta0) ∫ c(y) d(y) dy` and mMKM's `y*_D` are each linear in
+`d(y)`, so averaging them equals evaluating the model on the dose-weighted
+`d_mix(y) = sum_i w_i d_i(y)` (tested to 1e-5 on a smooth engine). Parisi 2022c
+states no mixed-field rule; its benchmark excludes SOBP data (sec. 2.3.2).
+Parisi 2022a has not been re-read for this.
+`MCFMKMModel` mixes with the default `(alpha, sqrt(beta))` template, `ModifiedMKM`
+on `z*_1D`; `field_dose_spectrum(field)` returns `d_mix(y)`.
+
 RBE (Hartzell eqs. 6-7):
 
     RBE_D = [-alpha_ref + sqrt(alpha_ref^2 + 4 beta_ref (alpha_p D + beta_p D^2))] / (2 beta_ref D)
@@ -239,5 +251,11 @@ domain is 0.28 um.
 - Sato AMF: six species only, energy anchors 1/10/100 MeV/u, one site size.
 - The PHITS AMF has a known interpolation artifact for ions heavier than 20Ne
   below 10 MeV/u (Parisi 2022 note).
-- MCF MKM / mMKM / SMK spectrum models do not mix `RadiationField`s
-  (`NotImplementedError`); pass a combined `d(y)` or evaluate per ion.
+- No published SOBP value is reproduced: Hartzell 2025 Table 1 / Fig. 9 need the
+  particle spectra at depth (primaries and fragments), which the repo does not
+  have. The mixed-field rules are pinned against hand-written dose averages only.
+- The default amorphous engine's `y_D(E)` is not smooth: for carbon between 8 and
+  40 MeV/u it moves in steps of several percent between plateaus (seen while
+  testing the field route; not investigated). A binned component of
+  `MCFMKMModel` on that engine therefore converges only to about 1% with the
+  sub-grid; the quadrature itself is tested with a smooth stand-in engine.

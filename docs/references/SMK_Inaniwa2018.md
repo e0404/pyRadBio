@@ -52,6 +52,17 @@ Independent check: the cumulant expansion
 `E[e^{−f(z)}] ≈ e^{−f(D)}[1 + ½Var(z_n)(f'(D)² − f''(D))]` with
 `Var(z_n) = z̄_n,D D`, `f' = α + 2βD`, `f'' = 2β` reproduces eq. (24) exactly.
 
+Mixed fields (sec. 3.3.1): eq. (27) is eq. (24) with the field's values of the
+three moments, each dose-averaged over the beamlets `j` (dose `d_j`, weight `w_j`),
+
+    z̄_d,D,mix  = Σ_j d_j w_j z̄_d,D,j  / Σ_j d_j w_j                          (29)
+    z̄*_d,D,mix = Σ_j d_j w_j z̄*_d,D,j / Σ_j d_j w_j                          (30)
+    z̄_n,D,mix  = Σ_j d_j w_j z̄_n,D,j  / Σ_j d_j w_j                          (31)
+
+and, within a beamlet, over the ion tracks `k` weighted by the energy `e_k` they
+impart (eqs. 33-35). So `β_SMK` of a field is `β0 z̄*_d,D,mix / z̄_d,D,mix`, a
+**ratio of two dose averages**, not the dose-averaged `√β`.
+
 ## Parameters — table 1
 
 Least-squares fits (eq. 25) to Furusawa et al. 2000 HSG/V79 survival under
@@ -210,5 +221,18 @@ coincide and MK is marginally better (digitization noise).
   `specific_energies` scores both at the high counts.
 - SMK is **not** an LQ model: `alpha_beta()` returns the LQ core
   `(α_SMK, β_SMK)`; iso-survival RBE inverts eq. (24) numerically.
+- **Mixed fields** follow eqs. (27)-(31): `StochasticMKM._mixing_quantities`
+  returns `(z̄*_d,D, z̄_d,D, z̄_n,D)` per ion and the `BiophysicalModel` template
+  dose-averages them over the field's quadrature nodes. For carbon 12 + 200 MeV/u
+  at equal dose (HSG) the paper rule gives `β = 0.0337 Gy⁻²`; the generic
+  dose-averaged `√β` would give 0.0432 (+28%, −1.0% in `D₁₀`).
+  Two things no paper states, both derived from the dose-weighted `d(y)`:
+  `domain_treatment="sato_moments"` dose-averages the per-ion ratio
+  `z̄*_d,F / z̄_d,F` (events of component `i` occur at a rate `∝ D_i / z̄_F,i`, so
+  the ratio of the field's two frequency means is that average), and
+  `nucleus_treatment="numerical"` mixes the single-event nucleus density by
+  fluence, which is Sato & Furusawa 2012 eq. (23) with `F_L(L)` the frequency
+  distribution of LET (`micro.multi_event.mixed_single_event_density`).
+  Not validated against a paper: fig. 5 and table 2 need beam transport.
 - OSMK attaches to exactly eqs. (15)-(16) as oxygen corrections plus scaling of
   `r_d` and `z0`: see [`OSMK_Inaniwa2021_2023.md`](OSMK_Inaniwa2021_2023.md).

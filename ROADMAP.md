@@ -78,9 +78,15 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
   `MCFMKMModel` stays on the spherical `d(y)` route because its `c(y)` couples
   domain and nucleus per event. Moving it needs the Parisi 2022 text and a rule
   for pairing the two sites on a common impact-parameter grid.
-- **Mixed fields for the spectrum MKM models**: `_alpha_beta_field` raises
-  `NotImplementedError`; SOBP support (Hartzell 2025 Fig. 9 / eq. 5) also needs
-  the SOBP `d(y)`.
+- **SOBP validation of the spectrum MKM field route.** The models mix a
+  `RadiationField` (rules and citations: the MKM user guide), tested against
+  hand-written dose averages only. A paper-level check (Hartzell 2025 Table 1 /
+  Fig. 9, Inaniwa 2010 sec. 3.2, Inaniwa & Kanematsu 2018 fig. 5) needs the
+  particle spectra at depth, fragments included, which the repo does not have.
+- **Amorphous engine `y_D(E)` is stepped**: for carbon between 8 and 40 MeV/u the
+  default `AmorphousTrackEngine` (0.28 um domain) moves `y_D` in steps of several
+  percent between plateaus, so `MCFMKMModel` on a binned field converges only to
+  about 1%. Cause not investigated.
 - **Sato AMF coverage**: coefficients exist only for Z <= 10 and the Fig.-4 site
   size; add other ions and explicit site-size dependence (Hartzell 2025 Fig. 7),
   and guard the AMF interpolation artifact for ions heavier than Ne below
