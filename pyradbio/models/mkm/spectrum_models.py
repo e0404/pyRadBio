@@ -229,6 +229,64 @@ def _normalized_dose_spectrum(
     return y, d / area
 
 
+_SUPPORT_EDGE_HALF_WIDTH: float = 1.0e-7
+"""Relative half-width of the Simpson panel that carries the jump of a mixed
+``d(y)`` at a component's support edge (`_support_aligned_grid`). The panel's
+contribution to any integral is of this relative order.
+"""
+
+
+def _support_aligned_grid(
+    component_grids: list[npt.NDArray[np.float64]],
+) -> npt.NDArray[np.float64]:
+    """A common ``y`` grid on which Simpson sees no component's support edge inside a panel.
+
+    `scipy.integrate.simpson` fits one parabola to each consecutive pair of
+    intervals. The mixed ``d(y)`` of several spectra jumps wherever one of them
+    starts or ends, and it is identically zero in the gap between disjoint
+    ones; a parabola across such a point (the plain union of the nodes puts one
+    there) creates or removes spectral mass -- a factor ~45 for uniform spectra
+    on [1, 2] and [100, 200]. Adding nodes next to the edges does not help by
+    itself: the non-uniform Simpson weights ``(h0 + h1)/6 (2 - h1/h0)`` turn
+    large and negative when a short interval is paired with a long one.
+
+    So the grid is assembled from pieces that each hold an **even** number of
+    intervals, which keeps every panel inside one piece:
+
+    * between two neighbouring support edges, a log-uniform piece with at least
+      twice as many intervals as any component has nodes there (two if none
+      has: an empty gap integrates to exactly zero);
+    * at every interior edge ``b``, the single uniform panel
+      ``b (1 - eps), b, b (1 + eps)`` with ``eps`` = `_SUPPORT_EDGE_HALF_WIDTH`,
+      across which the jump happens and whose weight is negligible.
+
+    ``component_grids`` are the components' own sorted, positive ``y`` nodes.
+    """
+    eps = _SUPPORT_EDGE_HALF_WIDTH
+    edges: list[float] = []
+    for edge in sorted(
+        {float(y[0]) for y in component_grids} | {float(y[-1]) for y in component_grids}
+    ):
+        # Edges closer than a few panel widths share one panel.
+        if not edges or edge > edges[-1] * (1.0 + 8.0 * eps):
+            edges.append(edge)
+    pieces: list[npt.NDArray[np.float64]] = []
+    last = len(edges) - 1
+    for k in range(last):
+        lo = edges[k] if k == 0 else edges[k] * (1.0 + eps)
+        hi = edges[k + 1] if k + 1 == last else edges[k + 1] * (1.0 - eps)
+        inside = max(int(np.count_nonzero((y >= lo) & (y <= hi))) for y in component_grids)
+        piece: npt.NDArray[np.float64] = np.geomspace(
+            lo, hi, max(2 * inside, 2) + 1, dtype=np.float64
+        )  # an even number of intervals
+        piece[0], piece[-1] = lo, hi
+        pieces.append(piece)
+        if k + 1 != last:  # the piece's last node opens the edge panel
+            pieces.append(np.array([edges[k + 1]], dtype=np.float64))
+    grid: npt.NDArray[np.float64] = np.concatenate(pieces)
+    return grid
+
+
 def _dose_spectrum_of(
     spectrum: Spectrum,
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
@@ -777,20 +835,34 @@ class _SpectrumMKModel(BiophysicalModel):
         of every quadrature node of ``field``
         ([`dose_quadrature`][], so a binned component contributes its energy
         sub-grid), weighted by its dose fraction ``w_i`` (the ``y d(y)`` line of
-        Hartzell et al. 2025 eq. 5). Returned on the union of the components'
-        own ``y`` nodes, each component interpolated linearly in ``ln y`` and
-        zero outside its own range, with unit area.
+        Hartzell et al. 2025 eq. 5), each component interpolated linearly in
+        ``ln y`` and zero outside its own range, with unit area. One distinct
+        ion returns its own spectrum on its own grid.
+
+        The grid is built for the Simpson rule every model integral applies to
+        it (`_support_aligned_grid`): a component's ``d(y)`` generally ends at
+        a nonzero value, and a Simpson panel that straddles such an edge -- or
+        the empty gap between two disjoint spectra -- would invent spectral
+        mass there. So the ``y`` axis is cut at every component's two support
+        edges, each piece is sampled log-uniformly with an even number of
+        intervals (at least twice as many as any component has nodes in it),
+        and the jump at a cut sits in a panel of negligible width. Pass the
+        returned pair on unchanged; a subset of its nodes loses that alignment.
 
         This is the spectrum of the engine route (the injected ``engine``, else
         the default amorphous one in a sphere of radius ``domain_radius_um``).
         It is a *view* of the field. The field route of
         [`alpha_beta`][pyradbio.models.base.BiophysicalModel.alpha_beta] averages
         the per-ion quantities instead, which is the same construction without
-        the regridding error (1e-5 on ``alpha`` for smooth spectra; a few 1e-3
-        in the cases tested with the default amorphous engine, whose ``d(y)``
-        is not smooth) -- and, for mMKM and SMK without an engine, in the
-        ``site_geometry`` of the impact-parameter route, which this spectrum
-        does not carry.
+        the regridding error. Demonstrated in the tests: within 1e-5 on the MCF
+        MKM ``alpha`` and ``beta`` for smooth spectra, within 1e-4 on the
+        moments and on ``alpha``/``beta`` for box-shaped spectra that are
+        disjoint, partly overlapping, nested or touching. With the default
+        amorphous engine, whose ``d(y)`` is not smooth between its own nodes,
+        only 1.5e-2 on ``alpha`` is asserted (a few 1e-3 in the cases looked
+        at). For mMKM and SMK without an engine the field route is moreover in
+        the ``site_geometry`` of the impact-parameter route, which this
+        spectrum does not carry.
         """
         if isinstance(field, Ion):
             quadrature = [(field, 1.0)]
@@ -810,7 +882,7 @@ class _SpectrumMKModel(BiophysicalModel):
         if len(spectra) == 1:
             (only,) = spectra.values()
             return only
-        grid = np.unique(np.concatenate([y for y, _d in spectra.values()]))
+        grid = _support_aligned_grid([y for y, _d in spectra.values()])
         log_grid = np.log(grid)
         mixed = np.zeros(grid.size, dtype=np.float64)
         for ion, dose in quadrature:

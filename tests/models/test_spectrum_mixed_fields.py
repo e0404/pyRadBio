@@ -227,6 +227,63 @@ def test_field_dose_spectrum_integrates_a_binned_component_on_the_sub_grid() -> 
     assert MCF.alpha_beta(centre).alpha != pytest.approx(lq.alpha, rel=1e-2)
 
 
+class _BoxEngine:
+    """Uniform ``f(y)`` on a ``y`` range chosen by the ion's energy: sharp support edges."""
+
+    def __init__(self, ranges: dict[float, tuple[float, float]]) -> None:
+        self.ranges = ranges
+
+    def single_event_spectrum(self, ion: Ion, y_grid_keV_um: Any = None) -> Spectrum:
+        lo, hi = self.ranges[ion.energy_MeV_u]
+        y = np.linspace(lo, hi, 101)
+        return Spectrum(y_keV_um=y, f=np.full(y.size, 1.0 / (hi - lo)))
+
+
+@pytest.mark.parametrize(
+    "ranges",
+    [
+        {12.0: (100.0, 200.0), 200.0: (1.0, 2.0)},  # disjoint, a wide empty gap
+        {12.0: (2.0, 6.0), 200.0: (1.0, 3.0)},  # partial overlap
+        {12.0: (1.0, 4.0), 200.0: (2.0, 3.0)},  # one support inside the other
+        {12.0: (2.0, 4.0), 200.0: (1.0, 2.0)},  # touching
+    ],
+    ids=["disjoint", "overlap", "nested", "touching"],
+)
+def test_field_dose_spectrum_keeps_each_components_mass_across_support_edges(
+    ranges: dict[float, tuple[float, float]],
+) -> None:
+    """Spectra with sharp, non-coinciding support edges must not gain or lose mass.
+
+    Simpson on the plain union of the components' nodes bridges a gap (or a
+    support edge) with a parabola and invents spectral mass there: for the
+    disjoint pair the low component came out with ~45 times its area.
+    """
+    model = MCFMKMModel(engine=_BoxEngine(ranges))
+    w_low, w_high = 0.3, 0.7
+    field = _field((LOW, w_low), (HIGH, w_high))
+    y, d = model.field_dose_spectrum(field)
+    assert np.all(np.diff(y) > 0.0)
+    assert float(simpson(d, x=y)) == pytest.approx(1.0, rel=1e-12)
+
+    # d(y) = 2y/(hi^2 - lo^2) on [lo, hi]: the moments are closed form.
+    def moment(lo: float, hi: float, power: int) -> float:
+        return 2.0 * (hi ** (power + 2) - lo ** (power + 2)) / ((power + 2) * (hi**2 - lo**2))
+
+    for power in (1, 2, -1):
+        expected = w_low * moment(*ranges[12.0], power) + w_high * moment(*ranges[200.0], power)
+        assert float(simpson(y**power * d, x=y)) == pytest.approx(expected, rel=1e-4)
+
+    lq = model.alpha_beta(field)
+    from_spectrum = model.alpha_beta_from_dose_spectrum(y, d)
+    assert from_spectrum.alpha == pytest.approx(lq.alpha, rel=1e-4)
+    assert from_spectrum.beta == pytest.approx(lq.beta, rel=1e-4)
+
+
+def test_field_dose_spectrum_refuses_a_field_without_dose() -> None:
+    with pytest.raises(ValueError, match="total dose"):
+        MCF.field_dose_spectrum(_field((LOW, 0.0), (HIGH, 0.0)))
+
+
 def test_mmkm_on_the_dose_weighted_spectrum_matches_its_engine_route() -> None:
     """With an injected engine mMKM is on the ``d(y)`` route; so is its mixed field."""
     sp = default_stopping_power()
@@ -353,6 +410,18 @@ def test_osmk_po2_reaches_every_field_entry_point(model: Any) -> None:
     one = _field((LOW, 1.0))
     assert model.survival(one, 2.0, pO2_mmHg=HYPOXIC) == pytest.approx(
         model.survival(LOW, 2.0, pO2_mmHg=HYPOXIC), rel=1e-12
+    )
+
+
+def test_osmk_field_template_entry_and_validity_ceiling() -> None:
+    field = _field((LOW, 1.0), (HIGH, 2.0))
+    aerobic = OSMK21.alpha_beta(field)
+    assert OSMK21._alpha_beta_field(field, sub_nodes=16, spacing="log") == aerobic
+    ceiling = OSMK21.survival_valid_to_Gy(field, pO2_mmHg=HYPOXIC)
+    assert 0.0 < ceiling < math.inf
+    assert ceiling != pytest.approx(OSMK21.survival_valid_to_Gy(LOW, pO2_mmHg=HYPOXIC), rel=1e-3)
+    assert SMK.survival_valid_to_Gy(_field((LOW, 1.0))) == pytest.approx(
+        SMK.survival_valid_to_Gy(LOW), rel=1e-12
     )
 
 
