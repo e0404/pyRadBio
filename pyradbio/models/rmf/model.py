@@ -79,7 +79,7 @@ from typing import Any, ClassVar
 from pyradbio.core.lq import LQParameters
 from pyradbio.core.photon import PhotonParameters
 from pyradbio.core.radiation import Ion
-from pyradbio.micro.mcds import MCDSYields
+from pyradbio.micro.mcds import GBP_PER_CELL, MCDSYields
 from pyradbio.models.base import BiophysicalModel, ModelCapabilities, apply_preset
 from pyradbio.track.stopping_power import StoppingPower, default_stopping_power
 
@@ -95,6 +95,12 @@ RMF_LET_CEILING_KEV_UM: float = 150.0
 """Frese: the RMF form is stated to hold "up to at least 100 to 150 keV/um", and
 above ~150 the paper reports it over-predicts both alpha and beta.
 """
+
+
+def _check_rejoinable_fraction(rejoinable_fraction: float) -> float:
+    if not 0.0 < rejoinable_fraction <= 1.0:
+        raise ValueError(f"rejoinable_fraction must be in (0, 1], got {rejoinable_fraction!r}")
+    return rejoinable_fraction
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,14 +239,25 @@ class RMFModel(BiophysicalModel):
         Carlson's own analysis concludes that no class of DSB is intrinsically
         unrejoinable. Exposed so that conclusion stays checkable rather than
         being silently baked in.
+
+        Carlson writes eq. (9) per cell, ``[1 - f_R(1 - theta_C)] Sigma_cell``, with a
+        dimensionless ``theta_C``. In Frese's per-Gbp units (``theta = G theta_C``,
+        ``Sigma_cell = G Sigma``, ``G =`` [`GBP_PER_CELL`][pyradbio.micro.mcds.GBP_PER_CELL])
+        that is ``[(1 - f_R) G + f_R theta] Sigma``.
         """
-        if not 0.0 < rejoinable_fraction <= 1.0:
-            raise ValueError(f"rejoinable_fraction must be in (0, 1], got {rejoinable_fraction!r}")
+        f_r = _check_rejoinable_fraction(rejoinable_fraction)
         sigma = self.dsb_per_Gy_per_Gbp(ion)
         z_f = self.z_F_Gy(self.let_keV_um(ion))
-        f_r = rejoinable_fraction
-        linear = (1.0 - f_r * (1.0 - self.theta_per_Gbp)) * sigma
+        linear = ((1.0 - f_r) * GBP_PER_CELL + f_r * self.theta_per_Gbp) * sigma
         return linear + self.kappa_per_Gbp2 * z_f * (f_r * sigma) ** 2
+
+    def carlson_beta(self, ion: Ion, *, rejoinable_fraction: float = 1.0) -> float:
+        """Carlson eq. (10), ``beta = (kappa/2)(f_R Sigma)^2``; Frese eq. (6) at ``f_R = 1``.
+
+        The companion of [`carlson_alpha`][]: only the rejoinable DSBs pair up.
+        """
+        f_r = _check_rejoinable_fraction(rejoinable_fraction)
+        return 0.5 * self.kappa_per_Gbp2 * (f_r * self.dsb_per_Gy_per_Gbp(ion)) ** 2
 
     def _warn_above_ceiling(self, let: float, stacklevel: int) -> None:
         if let > self.let_ceiling_keV_um:
