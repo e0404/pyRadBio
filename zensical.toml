@@ -38,7 +38,7 @@ nav = [
       { "Local effect model (LEM)" = "user-guide/models/lem.md" },
       { "MKM family" = "user-guide/models/mkm.md" },
       { "Phenomenological proton RBE" = "user-guide/models/phenomenological.md" },
-      { "RMF, Katz and NanOx" = "user-guide/models/other.md" },
+      { "RMF, RMR, LPL, Katz and NanOx" = "user-guide/models/other.md" },
     ] },
     { "Physics building blocks" = "user-guide/physics.md" },
     { "Tables and command line" = "user-guide/tables-cli.md" },

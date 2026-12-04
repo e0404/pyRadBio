@@ -11,6 +11,7 @@ Carlo. Note the track-quality parameterisation underneath is Katz's
 ``Z_eff^2/beta^2``, so the independence is in the biology, not the track physics.
 """
 
+from pyradbio.models.rmf.kinetics import RMFKinetics
 from pyradbio.models.rmf.model import (
     CO60_REFERENCE,
     RMF_LET_CEILING_KEV_UM,
@@ -27,6 +28,7 @@ __all__ = [
     "X_RAY_200KVP_REFERENCE",
     "Z_F_PREFACTOR",
     "RMFAlphaTerms",
+    "RMFKinetics",
     "RMFModel",
     "RMFReferenceRadiation",
 ]

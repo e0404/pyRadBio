@@ -22,8 +22,8 @@ treatment-planning research), MIT-licensed.
 
 ## Model coverage
 
-All models are implemented in pyRadBio and map a radiation field to the same
-LQ parameters `(alpha, beta)`.
+All models are implemented in pyRadBio; all but the two repair-kinetics models
+RMR and LPL map a radiation field to the same LQ parameters `(alpha, beta)`.
 
 | Family | Models | Package |
 | --- | --- | --- |
@@ -31,6 +31,8 @@ LQ parameters `(alpha, beta)`.
 | MKM | MKM, modified MKM, MCF MKM, SMK, OSMK 2021 / 2023, IMK | `pyradbio.models.mkm` |
 | Phenomenological | 13 LET-based proton RBE fits (Wilkens & Oelfke, Carabe, Frese, Wedenberg, McNamara, Mairani, ...) | `pyradbio.models.phenomenological` |
 | RMF | Repair-Misrepair-Fixation with MCDS DSB yields | `pyradbio.models.rmf` |
+| RMR | Repair-misrepair kinetics for one radiation quality (no ion route) | `pyradbio.models.rmr` |
+| LPL | Lethal-potentially lethal kinetics at any dose rate (no ion route, no parameter set) | `pyradbio.models.lpl` |
 | Katz | Cellular track-structure theory (ion kill + gamma kill) | `pyradbio.models.katz` |
 | NanOx | Calibration and assembly layer; the ion route raises (its nanodosimetric Monte Carlo is not public) | `pyradbio.models.nanox` |
 
@@ -67,6 +69,8 @@ reference, is in `ROADMAP.md`.
 - **IMK:** Matsuya et al. 2025, *Med. Phys.* — doi:10.1002/mp.70040
 - **Phenomenological RBE:** Rørvik et al. 2018 — doi:10.1088/1361-6560/aad9db (review; each fit's own paper is cited in its module)
 - **RMF:** Carlson et al. 2008, *Radiat. Res.* — doi:10.1667/RR1046.1
+- **RMR:** Tobias 1985, *Radiat. Res.* 104, S77–S95 — doi:10.2307/3583515
+- **LPL:** Curtis 1986, *Radiat. Res.* 106, 252–270 — doi:10.2307/3576798
 - **Katz:** Katz et al. 1971, *Radiat. Res.* — doi:10.2307/3573247
 - **NanOx:** Cunha et al. 2017 — doi:10.1088/1361-6560/aa54c9; Monini et al. 2020 — doi:10.1667/RR15463.1
 - **pyMKM:** Magro et al. 2025, *Computation* 13, 264 — doi:10.3390/computation13110264

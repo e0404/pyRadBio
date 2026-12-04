@@ -22,6 +22,8 @@ within a section. Details of each model live in its summary in
 | IMK | `models/mkm/imk.py::IMKModel` | Matsuya et al. 2025, doi:10.1002/mp.70040 |
 | Phenomenological LET-based RBE (13 models) | `models/phenomenological/` | see `Phenomenological_RBE_models.md` |
 | RMF (+ MCDS DSB yields) | `models/rmf/`, `micro/mcds.py` | Carlson et al. 2008, doi:10.1667/RR1046.1; Frese et al. 2012, doi:10.1016/j.ijrobp.2011.06.1983; Semenenko & Stewart 2006, doi:10.1088/0031-9155/51/7/004 |
+| RMR (repair-misrepair; acute dose) | `models/rmr/` | Tobias 1985, doi:10.2307/3583515 |
+| LPL (lethal-potentially lethal; equations only, no parameter set) | `models/lpl/` | Curtis 1986, doi:10.2307/3576798 |
 | Katz cellular track structure (grain-count regime) | `models/katz/` | Katz et al. 1971, doi:10.2307/3573247 |
 | NanOx (assembly + calibration layer) | `models/nanox/` | Cunha et al. 2017, doi:10.1088/1361-6560/aa54c9; Monini et al. 2020, doi:10.1667/RR15463.1; Alcocer-Ávila et al. 2022/2023 |
 | Lineal-energy engines | `micro/` | Sato et al. 2006/2012; Xapsos 1994 |
@@ -32,13 +34,6 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
 
 ## Models not yet implemented
 
-- **LPL** (Curtis 1986, doi:10.2307/3576798) and **RMR** (Tobias 1985,
-  doi:10.2307/3583515). RMF reduces to each in limits stated by Carlson et al.
-  2008 (RMR: `λ_F = 0`, `f_R = 1`, no intratrack binary misrepair; LPL: no
-  intratrack binary misrepair, `φ = 0`, `λ_F = 0`, `γ = 1`). About 50 lines each,
-  and they would turn those limits into tests of `RMFModel`. Curtis 1986 has an
-  erratum (Radiat. Res. 119:584, 1989, doi:10.2307/3577534) that must be read
-  before any LPL coefficient ships.
 - **UNIVERSE / DSB-repair-network models** (Liew, Friedrich, Mairani): the
   continuation of the GLOBLE work.
 - **BIANCA** (Ballarini & Carante): chromosome aberrations as well as survival.
@@ -68,6 +63,16 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
 - **NanOx LCBF**, Monini et al. 2020's second effective-local-lethal-function
   representation (eqs. 21-22, Table 1): ~40 lines; low priority, since later
   papers use the error function.
+- **LPL parameter sets and erratum.** `LPLModel` ships the equations of Curtis
+  1986 but no parameter set: its erratum (Radiat. Res. 119:584, 1989,
+  doi:10.2307/3577534) is unread. Once read, decide whether the C3H10T1/2 and
+  Ehrlich ascites sets can ship as presets and whether eqs. (1)-(2) change. See
+  `LPL_Curtis1986.md`.
+- **RMR and LPL radiation quality.** Neither maps an ion to its lesion yields:
+  Tobias gives no form for `sigma`, and Curtis's track-segment cross sections
+  (eqs. 31-43) need fitted constants and contain a misprint (eq. 37). Also not
+  implemented: RMR under continuous irradiation (not printed in Tobias 1985), LPL
+  split doses (eqs. 25-29) and the hypertonic lesion class (eq. 30).
 - **Katz track-width regime.** Needs the site-averaged dose of Butts & Katz
   1967 (Radiat. Res. 30:855), or a digitization of Katz 1971 Fig. 3. Until then
   points above roughly `z*² = 90` are under-predicted. See `Katz1971.md`.
@@ -206,7 +211,7 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
 - Butts & Katz 1967 (Radiat. Res. 30:855): Katz track-width regime.
 - Cox et al. 1977 (doi:10.1080/09553007714550661): the V79 `alpha_r` paired with
   NanOx's `beta_r = 0.0259`.
-- Curtis 1986 erratum (doi:10.2307/3577534): before LPL.
+- Curtis 1986 erratum (doi:10.2307/3577534): before any LPL parameter set ships.
 - Ashley et al. 1974 and Bichsel 1967 (UCRL-17538): the remaining ICRU 49
   Model 1 sources.
 - Parisi et al. 2022 full text: settles the MCF MKM site geometry.
