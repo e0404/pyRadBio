@@ -310,3 +310,39 @@ def test_another_stopping_power_is_not_refused() -> None:
     assert generator._same_let(recorded, "ns1970+bethe")
     assert not generator._same_let(recorded, "bethe")
     assert generator._same_let([{"alpha_z": 1.0}], None)  # z-slope: no LET entry
+
+
+# --- the stopping-power identifier of the z-slope rows ---------------------------------
+
+
+class _ProtocolOnlyStoppingPower:
+    """Implements only the ``StoppingPower`` protocol: no ``name`` attribute."""
+
+    def __init__(self) -> None:
+        self._inner = select_stopping_power("bethe")
+
+    def let_keV_um(self, ion: Any) -> float:
+        return float(self._inner.let_keV_um(ion))
+
+
+def test_stopping_power_label_falls_back_to_the_class_name() -> None:
+    assert s97.stopping_power_label(select_stopping_power("ns1970")) == "ns1970+bethe"
+    assert s97.stopping_power_label(_ProtocolOnlyStoppingPower()) == "_ProtocolOnlyStoppingPower"
+    assert s97.stopping_power_label(s97.cho_lem1().stopping_power) == "DefaultStoppingPower"
+
+
+def test_z_slope_fingerprint_runs_at_the_library_default() -> None:
+    """``z_slope_fingerprint()`` with its documented default records a stable identifier."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        (entry,) = s97.z_slope_fingerprint()
+    assert entry["stopping_power"] == "DefaultStoppingPower"
+
+
+def test_z_slope_point_accepts_a_protocol_only_stopping_power() -> None:
+    model = s97.cho_lem1(_ProtocolOnlyStoppingPower(), beta_model="scholz1997_montecarlo")
+    settings = {k: v for k, v in s97.Z_SLOPE_FINGERPRINT_SETTINGS.items() if k != "seed"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        point = s97.z_slope_point(model, "carbon", 8.0, seed=7, engine="numpy", **settings)
+    assert {row["stopping_power"] for row in point.rows} == {"_ProtocolOnlyStoppingPower"}
