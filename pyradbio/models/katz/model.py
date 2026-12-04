@@ -206,9 +206,14 @@ class KatzCellularModel(BiophysicalModel):
         return self.sigma0_um2 * self.ion_kill_probability(z, beta)
 
     # ---- eqs. (9)-(11) --------------------------------------------------
+    def let_keV_um(self, ion: Ion) -> float:
+        """LET of ``ion`` from [`stopping_power`][] [keV/um] (the default of every
+        ``let_keV_um=None`` argument below)."""
+        return self.stopping_power.let_keV_um(ion)
+
     def _let(self, ion: Ion, let_keV_um: float | None) -> float:
         if let_keV_um is None:
-            return self.stopping_power.let_keV_um(ion)
+            return self.let_keV_um(ion)
         if let_keV_um <= 0.0:
             raise ValueError(f"let_keV_um must be > 0, got {let_keV_um!r}")
         return let_keV_um

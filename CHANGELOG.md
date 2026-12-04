@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+- `BiophysicalModel.let_keV_um(ion)`: the LET a model scores an ion with, from its own stopping power (the spectrum MKMs and Katz resolve their `stopping_power` field; the others reuse their mixed-field LET). A model is therefore a `StoppingPower`, so `energy_for_let_MeV_u(model, Z, A, let)` inverts a published LET on the same LET(E) the model runs on.
+
 ## [0.1.1] - 2026-11-09
 
 ### Added
