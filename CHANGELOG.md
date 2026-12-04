@@ -9,6 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 - `BiophysicalModel.let_keV_um(ion)`: the LET a model scores an ion with, from its own stopping power (the spectrum MKMs and Katz resolve their `stopping_power` field; the others reuse their mixed-field LET). A model is therefore a `StoppingPower`, so `energy_for_let_MeV_u(model, Z, A, let)` inverts a published LET on the same LET(E) the model runs on.
 
+### Changed
+- `benchmark.inaniwa2018.reconstruct_panel`, `benchmark.inaniwa2021.model_oer` and `oer_ratios` drop their `stopping_power` argument and invert each quoted LET on the model's own stopping power; `reconstruct_panel` refuses an SMK and an MK on two different stopping powers, and a call with neither model.
+
+### Fixed
+- `validation/smk_inaniwa2018.py` (Figs. 2-3) and `validation/osmk_inaniwa2021.py` inverted LET on `SimpleBetheStoppingPower` and ran the models on the library default; Figs. 2-3 now run the models on SimpleBethe as their goldens do (HSG MK `D_10` ratio range 0.997-1.008 in `SMK_Inaniwa2018.md` corrected to 0.993-1.011), the OSMK script on the default as its goldens do.
+
 ## [0.1.1] - 2026-11-09
 
 ### Added

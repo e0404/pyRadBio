@@ -166,14 +166,15 @@ All 54 survival series (HSG fig. 2, V79 fig. 3; 9 panels each of
 `validation/smk_inaniwa2018.py`. Fig. 3 is stroked vectors; fig. 2 is flattened
 to filled outlines (centreline recovered by binning; its legend sits inside
 panel (a) in data colours — see the module). Nothing is fitted:
-`energy_for_let_MeV_u` inverts the quoted LET (high-energy root), then track +
-disk geometry + eqs. (15), (16), (24).
+`energy_for_let_MeV_u` inverts the quoted LET (high-energy root) on the model's own
+stopping power, then track + disk geometry + eqs. (15), (16), (24).
 
-`D_10` ratio against the paper's own curves:
+`D_10` ratio against the paper's own curves (models and inversion on
+`SimpleBetheStoppingPower`):
 
 | | SMK | MK |
 | --- | --- | --- |
-| HSG (fig. 2) | 0.987 – 1.005 | 0.997 – 1.008 |
+| HSG (fig. 2) | 0.987 – 1.005 | 0.993 – 1.011 |
 | V79 (fig. 3) | 0.990 – 1.024 | 0.997 – 1.062 |
 
 SMK reproduces to 1-2%, MK to ~6%; the MK arm is looser because its effective

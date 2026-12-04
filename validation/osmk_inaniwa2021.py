@@ -44,7 +44,8 @@
 # ```
 #
 # starting from nothing but the ion species, the quoted LET (inverted for energy
-# with `energy_for_let_MeV_u`) and the oxygen pressure.
+# with `energy_for_let_MeV_u` on the model's own stopping power, the library
+# default) and the oxygen pressure.
 #
 # **These are OSMK-2021 curves.** Figs. 5-7 predate the 2023 revision, so they
 # are ground truth for `OSMK2021` only; `OSMK2023` is a separate refit of the
@@ -104,16 +105,11 @@ from pyradbio.benchmark.inaniwa2021 import (
 from pyradbio.benchmark.metrics import ratio_summary
 from pyradbio.models.mkm.osmk import OSMK2021, OSMK2023
 from pyradbio.plotting import figures_dir, save_figure
-from pyradbio.track.stopping_power import SimpleBetheStoppingPower
 
 FIGURES = figures_dir(globals().get("__file__"))
 if quick_mode():
     print("QUICK MODE (PYRADBIO_QUICK=1): thinned LET sampling and scan -- numbers not quotable")
 
-# The LET -> energy inversion keeps the analytic Bethe stopping power the
-# reconstruction was scored with (the MKM-family models themselves use the
-# library default; that mixed state is kept here).
-SP = SimpleBetheStoppingPower()
 # LETs per series in the tables, panel 3 and the scan table. CHO carries 9
 # species-pressure combinations, so it is sampled less densely.
 SAMPLES = pick({"HSG": 18, "V79": 18, "CHO": 8}, {"HSG": 5, "V79": 5, "CHO": 3})
@@ -164,13 +160,13 @@ for cell, (m21, m23) in CELLS.items():
     print(f"=== {cell} (r_d = {m21.domain_radius_um} um, z_R = {m21.z_R_Gy} Gy) ===")
     print(f"  {'pO2':>5} {'sp':>3} {'LET range':>13} {'median':>7} {'RMSlog':>7} {'max|d|':>7}")
     # The OSMK-2021 pool, built inline so each series is evaluated only once. It is
-    # oer_ratios(m21, cell, SP, SAMPLES[cell]); that helper's series order and NaN
+    # oer_ratios(m21, cell, SAMPLES[cell]); that helper's series order and NaN
     # policy are pinned by TestReconstructionHelpers (tests/benchmark/test_inaniwa2021.py).
     pooled: list[float] = []
     for po2 in pressures(cell):
         for species, curve in model_curves(cell, po2).items():
-            lets = reconstruction_lets(curve, SP, SAMPLES[cell])
-            ours, paper = model_oer(m21, curve, lets, SP), curve.interp(lets)
+            lets = reconstruction_lets(curve, m21, SAMPLES[cell])
+            ours, paper = model_oer(m21, curve, lets), curve.interp(lets)
             row = ratio_summary(ours, paper)
             print(
                 f"  {po2:5.2f} {species:>3} {lets[0]:5.0f}-{lets[-1]:6.0f} "
@@ -179,7 +175,7 @@ for cell, (m21, m23) in CELLS.items():
             r21 = ours / paper
             pooled += list(r21[~np.isnan(r21)])
     a = np.array(pooled)
-    b = oer_ratios(m23, cell, SP, SAMPLES[cell])
+    b = oer_ratios(m23, cell, SAMPLES[cell])
     s21, s23 = ratio_summary(a, np.ones_like(a)), ratio_summary(b, np.ones_like(b))
     print(
         f"  OSMK 2021 overall: median {s21.median:.3f}  "
@@ -205,7 +201,7 @@ for cell, (m21, m23) in CELLS.items():
 # %%
 def rms_log_percent(model: OSMK2021, cell: str, n: int) -> float:
     """RMS log residual [%] of ``model`` against one figure, pooled."""
-    return float(100 * np.sqrt(np.mean(np.log(oer_ratios(model, cell, SP, n)) ** 2)))
+    return float(100 * np.sqrt(np.mean(np.log(oer_ratios(model, cell, n)) ** 2)))
 
 
 print("z̄_d,D / z_R rescaling scan (OSMK 2021, RMS log vs the paper's own curves):")
@@ -252,8 +248,8 @@ for panel, cell in enumerate(("HSG", "V79")):
         ax.plot(curve.let, curve.values, "--", color=tinted(colour), lw=2.0, zorder=1)
         pts = measured_points(cell)[species]
         ax.plot(pts.let, pts.values, "o", color=colour, ms=3.5, alpha=0.55, mew=0, zorder=2)
-        lets = reconstruction_lets(curve, SP, PANEL_SAMPLES)
-        ours = model_oer(m21, curve, lets, SP)
+        lets = reconstruction_lets(curve, m21, PANEL_SAMPLES)
+        ours = model_oer(m21, curve, lets)
         ax.plot(lets, ours, "-", color=colour, lw=1.8, label=species, zorder=3)
     ax.axhline(1.0, color="0.85", lw=0.8, zorder=0)
     ax.set(
@@ -279,8 +275,8 @@ for po2 in pressures("CHO"):
     for species, curve in model_curves("CHO", po2).items():
         style = ION_STYLES[species]
         ax.plot(curve.let, curve.values, style, color=tinted(colour), lw=3.0, zorder=1)
-        lets = reconstruction_lets(curve, SP, SAMPLES["CHO"])
-        ax.plot(lets, model_oer(m21, curve, lets, SP), style, color=colour, lw=1.5, zorder=3)
+        lets = reconstruction_lets(curve, m21, SAMPLES["CHO"])
+        ax.plot(lets, model_oer(m21, curve, lets), style, color=colour, lw=1.5, zorder=3)
     for species, p in measured_points("CHO", po2).items():
         ax.errorbar(
             p.let,
@@ -334,9 +330,9 @@ for cell, marker in (("HSG", "o"), ("V79", "s")):
         model = with_scaled_z_domain(m21, factor)
         lets_all, rat_all = [], []
         for _species, curve in model_curves(cell).items():
-            lets = reconstruction_lets(curve, SP, PANEL_SAMPLES)
+            lets = reconstruction_lets(curve, model, PANEL_SAMPLES)
             lets_all += list(lets)
-            rat_all += list(model_oer(model, curve, lets, SP) / curve.interp(lets))
+            rat_all += list(model_oer(model, curve, lets) / curve.interp(lets))
         order = np.argsort(lets_all)
         ax.plot(
             np.array(lets_all)[order],

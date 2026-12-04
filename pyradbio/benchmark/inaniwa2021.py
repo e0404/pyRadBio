@@ -365,9 +365,10 @@ def reconstruction_lets(
       it is made to go. ``LET -> energy`` inversion is undefined outside that
       window in either direction.
 
-    Uses the same ``stopping_power`` the caller will invert with, so the cut is
-    consistent with what [`energy_for_let_MeV_u`][]
-    will accept.
+    Pass the model that will be scored as ``stopping_power`` (a model is one, see
+    [`let_keV_um`][pyradbio.models.base.BiophysicalModel.let_keV_um]): [`model_oer`][]
+    inverts on it, so the cut is then consistent with what
+    [`energy_for_let_MeV_u`][] will accept.
     """
     lo_e, hi_e = energy_bounds_MeV_u
     grid = np.geomspace(lo_e, hi_e, 400)
@@ -409,30 +410,27 @@ def model_oer(
     model: OSMK2021 | OSMK2023,
     curve: OERCurve,
     lets: npt.ArrayLike,
-    stopping_power: StoppingPower,
     *,
     unreachable: Literal["nan", "raise"] = "nan",
 ) -> npt.NDArray[np.float64]:
     """``model``'s OER at each of ``lets`` [keV/um], for ``curve``'s ion and pO2.
 
     Each LET is inverted for a kinetic energy with
-    [`energy_for_let_MeV_u`][] (its default
-    high-energy branch) on ``stopping_power``, and the OER is
-    [`oer_at_survival`][pyradbio.models.mkm.osmk.OSMK2021.oer_at_survival] at
+    [`energy_for_let_MeV_u`][] (its default high-energy branch) on the **model's own**
+    stopping power ([`let_keV_um`][pyradbio.models.base.BiophysicalModel.let_keV_um]),
+    so the ion the model scores has exactly that LET on the model's ``LET(E)``. The
+    OER is [`oer_at_survival`][pyradbio.models.mkm.osmk.OSMK2021.oer_at_survival] at
     ``curve.pO2_mmHg`` against the 160 mmHg default reference, at 10% survival.
 
     Parameters
     ----------
     model:
-        The OSMK to evaluate (2021 or 2023 formulation).
+        The OSMK to evaluate (2021 or 2023 formulation); also the LET source.
     curve:
         The series whose ion (``Z``, ``A``) and hypoxic ``pO2_mmHg`` to use.
     lets:
-        Dose-averaged LETs [keV/um]; [`reconstruction_lets`][] gives the range
-        that can fairly be compared.
-    stopping_power:
-        The LET source the inversion uses -- the caller's choice, *not* the
-        model's own ``stopping_power`` field.
+        Dose-averaged LETs [keV/um]; [`reconstruction_lets`][] (called with the
+        model) gives the range that can fairly be compared.
     unreachable:
         What a LET the ion cannot attain (the inversion raises ``ValueError``)
         gives: ``"nan"`` (the default), or ``"raise"`` to propagate the error.
@@ -446,7 +444,7 @@ def model_oer(
     out: list[float] = []
     for let in np.asarray(lets, dtype=np.float64):
         try:
-            energy = energy_for_let_MeV_u(stopping_power, curve.Z, curve.A, float(let))
+            energy = energy_for_let_MeV_u(model, curve.Z, curve.A, float(let))
         except ValueError:  # above the ion's Bragg-peak LET, or below its floor
             if unreachable == "raise":
                 raise
@@ -459,7 +457,6 @@ def model_oer(
 def oer_ratios(
     model: OSMK2021 | OSMK2023,
     cell_line: str,
-    stopping_power: StoppingPower,
     n: int = 18,
     *,
     unreachable: Literal["nan", "raise"] = "nan",
@@ -468,7 +465,8 @@ def oer_ratios(
 
     Every hypoxic pressure of ``cell_line``'s figure ([`pressures`][]), every
     species drawn there ([`model_curves`][], the paper's own OSMK-2021 curves),
-    each sampled at ``n`` LETs from [`reconstruction_lets`][], in that order.
+    each sampled at ``n`` LETs from [`reconstruction_lets`][] on the model's own
+    stopping power, in that order.
     ``unreachable`` is passed to [`model_oer`][]. Under ``"nan"`` every NaN
     ratio is dropped from the pool; under ``"raise"`` nothing is dropped, so a
     NaN from anywhere else (the model, the paper curve) stays in the pool and
@@ -477,8 +475,8 @@ def oer_ratios(
     out: list[float] = []
     for po2 in pressures(cell_line):
         for curve in model_curves(cell_line, po2).values():
-            lets = reconstruction_lets(curve, stopping_power, n)
-            ours = model_oer(model, curve, lets, stopping_power, unreachable=unreachable)
+            lets = reconstruction_lets(curve, model, n)
+            ours = model_oer(model, curve, lets, unreachable=unreachable)
             r = ours / curve.interp(lets)
             out += list(r[~np.isnan(r)] if unreachable == "nan" else r)
     return np.array(out)
