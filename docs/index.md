@@ -31,9 +31,11 @@ family.
 | LEM | Local effect model I, II, III and IV (with GLOBLE): survival from the local dose of ion tracks and the photon response | [Local effect model](user-guide/models/lem.md) |
 | MKM | Microdosimetric kinetic models: MKM, modified MKM, MCF MKM, SMK, OSMK 2021/2023 and IMK | [MKM family](user-guide/models/mkm.md) |
 | Phenomenological | Thirteen closed-form, LET-based proton (and helium) RBE fits | [Phenomenological proton RBE](user-guide/models/phenomenological.md) |
-| RMF | Repair-misrepair-fixation with MCDS double-strand-break yields | [RMF, Katz and NanOx](user-guide/models/other.md) |
-| Katz | Cellular track-structure theory (ion kill plus gamma kill) | [RMF, Katz and NanOx](user-guide/models/other.md) |
-| NanOx | Calibration and assembly layer; the ion route raises because the nanodosimetric Monte Carlo it needs is not public | [RMF, Katz and NanOx](user-guide/models/other.md) |
+| RMF | Repair-misrepair-fixation with MCDS double-strand-break yields | [RMF, RMR, LPL, Katz and NanOx](user-guide/models/other.md) |
+| RMR | Repair-misrepair kinetics (Tobias 1985) for one radiation quality, an ancestor of RMF | [RMF, RMR, LPL, Katz and NanOx](user-guide/models/other.md) |
+| LPL | Lethal-potentially lethal kinetics (Curtis 1986) at any dose rate and repair time, an ancestor of RMF; no parameter set ships | [RMF, RMR, LPL, Katz and NanOx](user-guide/models/other.md) |
+| Katz | Cellular track-structure theory (ion kill plus gamma kill) | [RMF, RMR, LPL, Katz and NanOx](user-guide/models/other.md) |
+| NanOx | Calibration and assembly layer; the ion route raises because the nanodosimetric Monte Carlo it needs is not public | [RMF, RMR, LPL, Katz and NanOx](user-guide/models/other.md) |
 
 The [model overview](user-guide/models/index.md) compares them side by side. Around the models,
 a shared layer provides LQ survival and RBE, mixed-field dose averaging, photon-reference and

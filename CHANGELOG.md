@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+- `RMRModel` (`pyradbio.models.rmr`): Tobias's repair-misrepair model (Radiat. Res. 104:S77, 1985, doi:10.2307/3583515), eqs. 1-10 for an acute dose and the low-dose LQ coefficients of its Table I; one radiation quality, so not a `BiophysicalModel`.
+- `LPLModel` (`pyradbio.models.lpl`): Curtis's lethal-potentially lethal model (Radiat. Res. 106:252, 1986, doi:10.2307/3576798) at any constant dose rate and repair time, eqs. 1-24, with the protracted beta of eq. 23 through `core.protraction`; no parameter set from the paper ships because its 1989 erratum (doi:10.2307/3577534) has not been read.
+- `RMFKinetics` (`pyradbio.models.rmf`): Carlson et al. 2008's rate equations behind RMF (eqs. 7-10), with the exact acute solution; `tests/models/test_rmf_limits.py` checks that RMF reduces to RMR and to LPL in the limits Carlson states.
+- `RMFModel.carlson_beta()`, Carlson 2008 eq. 10 with the rejoinable fraction `f_R`.
+- Reference digests `RMR_Tobias1985.md` and `LPL_Curtis1986.md`, and an RMR/LPL section in the user guide.
+
+### Fixed
+- `RMFModel.carlson_alpha(rejoinable_fraction < 1)` converts Carlson's per-cell unrejoinable term to per-Gbp units (`(1 - f_R) GBP_PER_CELL Sigma`); it was a factor 6 low. `f_R = 1`, the default and Frese's form, is unchanged.
+
 ## [0.1.1] - 2026-11-09
 
 ### Added

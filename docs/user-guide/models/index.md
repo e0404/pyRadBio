@@ -1,6 +1,6 @@
 # Models
 
-pyRadBio implements six model families. All of them map a radiation field to the
+pyRadBio implements eight model families. Six of them map a radiation field to the
 parameters of the linear-quadratic (LQ) model, \( -\ln S(D) = \alpha D + \beta D^2 \), and
 (except [NanOx](other.md), which is an assembly layer) share one interface,
 [`BiophysicalModel`][pyradbio.models.base.BiophysicalModel]:
@@ -73,9 +73,11 @@ The flags mean:
 | Phenomenological | [`RorvikUnweighted`][pyradbio.models.phenomenological.rorvik.RorvikUnweighted] | LET, ion | yes | yes | [Phenomenological](phenomenological.md) |
 | Phenomenological | [`Peeler`][pyradbio.models.phenomenological.peeler.Peeler] | LET, ion | yes | yes | [Phenomenological](phenomenological.md) |
 | Phenomenological | [`Unkelbach`][pyradbio.models.phenomenological.unkelbach.Unkelbach] | LET, ion | yes | yes | [Phenomenological](phenomenological.md) |
-| RMF | [`RMFModel`][pyradbio.models.rmf.model.RMFModel] | ion | yes | yes | [RMF, Katz and NanOx](other.md) |
-| Katz | [`KatzCellularModel`][pyradbio.models.katz.model.KatzCellularModel] | ion (LET as keyword) | no | no | [RMF, Katz and NanOx](other.md) |
-| NanOx | [`NanOxModel`][pyradbio.models.nanox.model.NanOxModel] | none (the ion route raises) | no | no | [RMF, Katz and NanOx](other.md) |
+| RMF | [`RMFModel`][pyradbio.models.rmf.model.RMFModel] | ion | yes | yes | [RMF, RMR, LPL, Katz and NanOx](other.md) |
+| RMR | [`RMRModel`][pyradbio.models.rmr.model.RMRModel] | none (one radiation quality) | no | no | [RMF, RMR, LPL, Katz and NanOx](other.md) |
+| LPL | [`LPLModel`][pyradbio.models.lpl.model.LPLModel] | none (one radiation quality) | no | no | [RMF, RMR, LPL, Katz and NanOx](other.md) |
+| Katz | [`KatzCellularModel`][pyradbio.models.katz.model.KatzCellularModel] | ion (LET as keyword) | no | no | [RMF, RMR, LPL, Katz and NanOx](other.md) |
+| NanOx | [`NanOxModel`][pyradbio.models.nanox.model.NanOxModel] | none (the ion route raises) | no | no | [RMF, RMR, LPL, Katz and NanOx](other.md) |
 
 For the phenomenological models the ion route reduces the ion to a dose-averaged LET with a
 `stopping_power` first; working from a LET map needs none.
@@ -99,7 +101,8 @@ Start from what you have, not from the model you would like to run.
 - **A measured or simulated lineal-energy spectrum**: the spectrum route of the
   [MKM family](mkm.md).
 - **DSB yields and binary misrepair, or the oldest track-structure theory**:
-  [RMF and Katz](other.md).
+  [RMF and Katz](other.md). For repair kinetics at one radiation quality (dose rate, repair
+  time), RMF's ancestors RMR and LPL are on the same page.
 
 Two cautions apply across the whole package:
 
@@ -136,8 +139,8 @@ ab = smk.alpha_beta(Ion(Z=6, A=12, energy_MeV_u=100.0))  # an LQParameters
 A preset only applies to the class it was fitted for: `IMKModel.hsg_mk_inaniwa2018()`
 raises a `TypeError` rather than quietly returning the parent's `ModifiedMKM` parameters.
 
-Presets exist for the MKM family (see [MKM family](mkm.md)), for RMF, Katz and NanOx (see
-[RMF, Katz and NanOx](other.md)) and for the phenomenological `WilkensOelfke.v79_wilkens2004()`.
+Presets exist for the MKM family (see [MKM family](mkm.md)), for RMF, RMR, LPL, Katz and NanOx (see
+[RMF, RMR, LPL, Katz and NanOx](other.md)) and for the phenomenological `WilkensOelfke.v79_wilkens2004()`.
 The LEM has none: you supply the photon reference and the cell yourself, see
 [LEM](lem.md).
 

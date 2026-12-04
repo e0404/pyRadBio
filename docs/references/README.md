@@ -45,6 +45,12 @@ root, not here.
   ion-kill/binary-misrepair lineage, Frese Table 1's six derived parameter sets,
   why its `RBE_min` *is* the DSB-yield ratio, the 5 um DIAMETER-vs-radius trap,
   and the one internally inconsistent row in its table
+- `RMR_Tobias1985.md` — **repair-misrepair** (Tobias 1985): linear eurepair vs
+  quadratic misrepair, eqs. 1-10, three printed defects (eq. 4, Table I's
+  `epsilon` that must be read as `mu`, eqs. 12a-b), and the dictionary to RMF
+- `LPL_Curtis1986.md` — **lethal-potentially lethal** (Curtis 1986): arbitrary
+  dose rate and repair time, eqs. 1-24. Its 1989 erratum is UNREAD, so no
+  parameter set ships; what that does and does not put at risk
 - `MCDS_SemenenkoStewart2006.md` — the closed-form DNA-damage yields RMF eats
 - `Katz1971.md` — **Katz cellular track-structure theory** (1971), the family
   ancestor: four parameters, the ion-kill/gamma-kill split, all ten published

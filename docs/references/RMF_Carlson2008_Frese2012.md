@@ -12,7 +12,9 @@
 - DSB yields: Semenenko & Stewart (2006), doi:10.1088/0031-9155/51/7/004, see
   `MCDS_SemenenkoStewart2006.md` (`pyradbio/micro/mcds.py`).
 
-Implemented in `pyradbio/models/rmf/model.py`; tests `tests/models/test_rmf.py`.
+Implemented in `pyradbio/models/rmf/model.py` (Frese form) and
+`pyradbio/models/rmf/kinetics.py` (Carlson's rate equations); tests
+`tests/models/test_rmf.py` and `tests/models/test_rmf_limits.py`.
 
 **Name collision:** `models/phenomenological/frese.py::LinearScaling` is Frese et
 al. **2011** (*Application of Constant vs. Variable RBE in IMPT*), a different
@@ -149,17 +151,48 @@ would say nothing).
   Gbp^-1); 6.0 Gbp/cell, implied consistently by all four MCDS yield pairs. Ratios
   like `Sigma/Sigma_x` are unit-free, so eqs. (8)-(9) are the safest forms.
 
-## Ancestors (not implemented)
+- **`carlson_alpha` units (fixed).** Carlson's eq. (9C) is per cell with a
+  dimensionless `theta_C`; in Frese's per-Gbp units (`theta = G theta_C`,
+  `kappa = G^2 kappa_C`, `Sigma_cell = G Sigma`, `G = GBP_PER_CELL = 6`) it reads
+  `alpha = [(1 - f_R) G + f_R theta] Sigma + kappa z_F (f_R Sigma)^2`. Until the LPL/RMR
+  work the code had `(1 - f_R) Sigma`, a factor 6 low in the unrejoinable term for
+  `f_R < 1` (the default `f_R = 1` was unaffected). `carlson_beta()` is eq. (10C).
+
+## The kinetic scheme (`models/rmf/kinetics.py`)
+
+`RMFKinetics` keeps Carlson's rate constants (per cell, rates per hour) rather than
+the lumped `theta`/`kappa`:
+
+```
+(7C) dL/dt = f_R Sigma Ddot - (lambda + eta f_R zbar_F Sigma) L - eta L^2
+(8C) dF/dt = (1 - f_R) Sigma Ddot + (theta lambda + gamma eta f_R zbar_F Sigma) L + gamma eta L^2
+     lambda = lambda_R + lambda_F,  theta = [(1-a) phi lambda_R + lambda_F]/lambda
+```
+
+`(1 - a)` is the probability that a single DSB is misrepaired, `phi` that a
+misrepaired DSB is lethal, `gamma ~ 0.5` the lethal fraction of exchanges. For an
+acute dose eqs. (7C)-(8C) integrate in closed form (derived here, not printed):
+`F_inf = (1 - f_R) Sigma D + gamma L_0 - (lambda/eta)(gamma - theta) ln(1 + eta L_0/lambda')`
+with `L_0 = f_R Sigma D` and `lambda' = lambda + eta f_R zbar_F Sigma`. Its series is
+(9C)-(10C) to first order in `eta f_R zbar_F Sigma/lambda`: Carlson's eq. (9C) treats
+intratrack pairing to first order (tested).
+
+## Ancestors (implemented)
 
 Carlson sec. "RMF model" states the limits in which RMF reduces to each:
 **RMR** when `lambda_F = 0`, `f_R = 1` and intratrack binary misrepair is
-negligible; **LPL** when intratrack binary misrepair is negligible, `phi = 0`,
-`lambda_F = 0` and `gamma = 1`. Both are ~50-line models that would make those
-reductions testable.
+negligible (`eta f_R zbar_F Sigma << lambda`); **LPL** when intratrack binary
+misrepair is negligible, `phi = 0`, `lambda_F = 0` and `gamma = 1`. Both are
+implemented and the reductions are tested in `tests/models/test_rmf_limits.py`: on
+the LQ coefficients, on the full acute dose response, on eqs. (7C)-(8C) integrated
+numerically (for LPL also through a constant-rate exposure with finite repair
+time), and on `RMFModel` itself (intratrack pairing switched off by a very large
+site diameter, `zbar_F -> 0`).
 
-- **LPL**: Curtis 1986, Radiat. Res. **106**(2):252-270, doi:10.2307/3576798. It has
-  a published erratum, Radiat. Res. **119**(3):584 (1989), doi:10.2307/3577534; read
-  it before shipping any LPL coefficient.
-- **RMR**: Tobias 1985, Radiat. Res. Suppl. **8**:S77-S95, doi:10.2307/3583515
-  (Crossref carries a duplicate record, 10.2307/3576635; prefer the supplement
-  one).
+- **RMR**: Tobias 1985, doi:10.2307/3583515 -> `models/rmr/`, `RMR_Tobias1985.md`.
+  Dictionary: `delta = Sigma`, `kappa_Tobias = eta`, `1 - phi_Tobias = theta`,
+  `psi = 1 - gamma`.
+- **LPL**: Curtis 1986, doi:10.2307/3576798 -> `models/lpl/`, `LPL_Curtis1986.md`.
+  Dictionary: `eta_L = (1 - f_R) Sigma`, `eta_PL = f_R Sigma`, `eps_PL = lambda_R`,
+  `eps_2PL = eta`. Its erratum (doi:10.2307/3577534) is **unread**, so no LPL
+  parameter set ships.
