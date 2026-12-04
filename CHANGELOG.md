@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 - `validation/smk_inaniwa2018.py` (Figs. 2-3) and `validation/osmk_inaniwa2021.py` inverted LET on `SimpleBetheStoppingPower` and ran the models on the library default; Figs. 2-3 now run the models on SimpleBethe as their goldens do (HSG MK `D_10` ratio range 0.997-1.008 in `SMK_Inaniwa2018.md` corrected to 0.993-1.011), the OSMK script on the default as its goldens do.
+- `benchmark.matsuya2025.microdosimetry_routes` builds all four IMK routes on the caller's `stopping_power` (the two impact-parameter routes ran on the library default while the LET inversion used the caller's), and the IMK goldens build their models on the SimpleBethe that places their ions; `z*_1D` vs the paper's anchors at LET 13/46/80/100 moves from -29.3/+15.2/+30.5/+6.0% to -29.9/+15.3/+31.2/+6.7% (disk) and -5.7/+39.2/+45.9/+13.4% to -6.4/+39.3/+46.6/+14.0% (sphere), exactly the values the goldens pin.
 
 ## [0.1.1] - 2026-11-09
 
