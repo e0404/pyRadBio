@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+- `sk1997_z_slope.csv` records the stopping power of every row in a new `stopping_power` column, `scripts/lem1_mc_reference.py z-slope` gains `--stopping-power` (default `ns1970`), and its fingerprint is taken at that stopping power; six of the eight points were regenerated on `ns1970`, proton 50 and 200 MeV/u keep their old rows marked `unrecorded`.
+
 ## [0.1.1] - 2026-11-09
 
 ### Added

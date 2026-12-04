@@ -167,10 +167,13 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
   and goldens invert LET on one stopping power and run the model on another;
   audit the `@slow` tests for the same defect (e.g.
   `tests/models/lem/test_lem4_localdose.py`).
-- **Regenerate the LEM I Monte-Carlo checkpoints** in `validation/data/`: their
-  data rows predate the checkpoint fingerprint, and `sk1997_z_slope.csv` does
-  not record its stopping power (rerun `scripts/lem1_mc_reference.py z-slope` on
-  `ns1970` with a `stopping_power` column).
+- **Regenerate the remaining LEM I Monte-Carlo checkpoints** in `validation/data/`:
+  `mc_results.csv` (`alpha-beta`, ~2.3 h with numba) and `sk1996_mc_observables.csv`
+  (`sk1996-final-slope`, cost not modelled, hours) keep data rows that predate the
+  checkpoint fingerprint; and `sk1997_z_slope.csv` still has proton 50 and 200 MeV/u
+  rows without a recorded stopping power (hours each; rerun
+  `scripts/lem1_mc_reference.py z-slope --only proton:50 --seed 33` and
+  `--only proton:200 --seed 46`, then drop the `PREDATE` clause).
 - **Scholz & Kraft 1996 Fig. 4 at 16 and 20 MeV/u** lies beyond the NS1970
   grid (12 MeV/u); those points need another stopping-power source.
 - **Survival-code LEM II/III cross-check**: the paired Monte-Carlo points come
