@@ -520,9 +520,11 @@ Z_SLOPE_FIELDS: tuple[str, ...] = (
     "log_kill_err",
     "alpha_z",
     "beta_z",
+    "stopping_power",
 )
 """Columns of ``sk1997_z_slope.csv``, in file order (several rows per point)."""
-Z_SLOPE_TEXT_COLUMNS = frozenset({"particle"})
+Z_SLOPE_TEXT_COLUMNS = frozenset({"particle", "stopping_power"})
+"""``stopping_power`` is the ``.name`` of the LET source a row was computed at."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -588,6 +590,7 @@ def z_slope_point(
             "b_cut_um": b_cut_um,
             "alpha_z": z_lq.alpha,
             "beta_z": z_lq.beta,
+            "stopping_power": model.stopping_power.name,  # type: ignore[attr-defined]
         }
         for zi, lk, le, sl, ct in zip(
             curve.z_Gy, curve.log_kill, curve.log_kill_err, slope, curve.counts, strict=True
@@ -688,6 +691,7 @@ def z_slope_fingerprint(stopping_power: StoppingPower | None = None) -> list[dic
             "engine": "numpy",
             "alpha_z": point.z_lq.alpha,
             "beta_z": point.z_lq.beta,
+            "stopping_power": model.stopping_power.name,  # type: ignore[attr-defined]
             **{column: [row[column] for row in point.rows] for column in columns},
         }
     ]
