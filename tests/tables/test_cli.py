@@ -153,6 +153,7 @@ def test_table_records_the_resolved_model_config(tmp_path) -> None:  # type: ign
     assert config["survival_convention"] == "mean_survival"
     assert config["cluster_index_model"] == "mean_field"
     assert config["beta_model"] == "slope_matching"
+    assert config["lattice_registration"] == "marginalised"
     assert config["legacy_trip98_cluster_index_cap"] is None
     photon = config["photon"]
     assert isinstance(photon, dict)
@@ -165,6 +166,8 @@ def test_table_behaviour_flags_reach_the_model(tmp_path) -> None:  # type: ignor
         main(
             _lem4_args(
                 out,
+                "--lattice-registration",
+                "centred",
                 "--cluster-index-cap",
                 "0.95",
                 "--survival-convention",
@@ -179,6 +182,7 @@ def test_table_behaviour_flags_reach_the_model(tmp_path) -> None:  # type: ignor
     )
     config = io.read_csv(out).metadata["model_config"]
     assert isinstance(config, dict)
+    assert config["lattice_registration"] == "centred"
     assert config["legacy_trip98_cluster_index_cap"] == 0.95
     assert config["survival_convention"] == "mean_effect"
     assert config["beta_model"] == "rapid_lem"
@@ -330,6 +334,7 @@ def _mkm_args(out, *extra: str) -> list[str]:
         ("--initial-slope-model", "full_simulation"),
         ("--survival-convention", "mean_effect"),
         ("--cluster-index-model", "mean_field"),
+        ("--lattice-registration", "centred"),
         ("--cluster-index-cap", "0.95"),
         ("--local-dose-overkill",),
         ("--engine", "numpy"),
