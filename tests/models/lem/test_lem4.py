@@ -49,7 +49,8 @@ V79_CELL = CellTarget(nucleus_radius_um=4.7)
 
 
 def _carbon_energy_for_let(let_keV_um: float) -> float:
-    """Carbon-12 energy [MeV/u] whose water LET equals ``let_keV_um``."""
+    """Carbon-12 energy [MeV/u] whose water LET equals ``let_keV_um`` on ``_SP`` (every
+    model scored at it is built on ``_SP`` too: one stopping power per model run)."""
     return energy_for_let_MeV_u(
         _SP, 6, 12, let_keV_um, branch="bracket", energy_bounds_MeV_u=(1.6, 600.0)
     )
@@ -137,8 +138,8 @@ def test_lem4_numba_engine_matches_numpy() -> None:
 
     if not HAVE_NUMBA:
         pytest.skip("numba (fast extra) not installed")
-    lnp = LEM4(photon=V79, cell=V79_CELL, engine="numpy")
-    lnb = LEM4(photon=V79, cell=V79_CELL, engine="numba")
+    lnp = LEM4(photon=V79, cell=V79_CELL, engine="numpy", stopping_power=_SP)
+    lnb = LEM4(photon=V79, cell=V79_CELL, engine="numba", stopping_power=_SP)
     assert lnp._use_numba() is False
     assert lnb._use_numba() is True
     for let in (30.0, 90.0, 200.0):
@@ -255,7 +256,7 @@ def test_lem4_low_let_ion_is_marginally_more_effective_than_photons(effect_model
     single-particle default path has a documented low-LET dip below 1 and is intentionally
     excluded (see ``test_lem4_high_energy_rbe_alpha_near_one``).
     """
-    lem = LEM4(photon=V79, cell=V79_CELL, effect_model=effect_model)
+    lem = LEM4(photon=V79, cell=V79_CELL, effect_model=effect_model, stopping_power=_SP)
     for let in (10.0, 12.0, 15.0):
         rbe = lem.alpha_beta(Ion(6, 12, _carbon_energy_for_let(let))).alpha / V79.alpha_x
         assert 1.0 <= rbe < 1.4, f"{effect_model} RBE_alpha={rbe:.3f} at LET {let:.0f} keV/um"
@@ -288,8 +289,12 @@ def test_lem4_globle_n_loops_is_configurable() -> None:
     """
     hi_let = Ion(6, 12, _carbon_energy_for_let(200.0))
     lo_let = Ion(6, 12, 400.0)  # entrance channel, ~11 keV/um (few cDSB)
-    lem_2000 = LEM4(photon=V79, cell=V79_CELL, effect_model="globle", globle_n_loops=2000.0)
-    lem_3000 = LEM4(photon=V79, cell=V79_CELL, effect_model="globle", globle_n_loops=3000.0)
+    lem_2000 = LEM4(
+        photon=V79, cell=V79_CELL, effect_model="globle", globle_n_loops=2000.0, stopping_power=_SP
+    )
+    lem_3000 = LEM4(
+        photon=V79, cell=V79_CELL, effect_model="globle", globle_n_loops=3000.0, stopping_power=_SP
+    )
     hi_2000, hi_3000 = lem_2000.alpha_beta(hi_let).alpha, lem_3000.alpha_beta(hi_let).alpha
     lo_2000, lo_3000 = lem_2000.alpha_beta(lo_let).alpha, lem_3000.alpha_beta(lo_let).alpha
     # higher N_L -> larger clustered-DSB lethality -> higher high-LET RBE_alpha
@@ -318,7 +323,7 @@ def test_golden_lem4_globle_v79_carbon_peak() -> None:
     defer to; N_L=2000 is the better-grounded default (see ``GLOBLE_N_LOOPS`` in
     ``lem4.py``) and brings the peak to ~7.0 (+8%), within the golden bound below.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL, effect_model="globle")
+    lem = LEM4(photon=V79, cell=V79_CELL, effect_model="globle", stopping_power=_SP)
     _lets, rbe = _rbe_alpha_curve(lem, CARBON_IONS)
     i_peak = int(np.argmax(rbe))
     assert 0 < i_peak < len(rbe) - 1, "GLOBLE RBE_alpha maximum is not interior"
@@ -377,7 +382,7 @@ def test_single_traversal_is_a_cut_out_of_the_photon_pattern() -> None:
     fraction of the damaged loops that the photon-equivalent dose produces over
     the whole nucleus, so kappa = N_total,Ion / N_total,g(D_eq) < 1.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
     ion = Ion(6, 12, _carbon_energy_for_let(120.0))
     kappa = lem.scaling_factor(ion)
     assert 0.0 < kappa < 1.0
@@ -402,7 +407,7 @@ def test_golden_lem4_v79_carbon_rbe_alpha_shape() -> None:
     absolute peak (~5) close to the paper's ~6.5 (LEM IV itself under-predicts V79,
     Pfuhl 2022) -- see docs/references/LEM_IV_Friedrich2012.md.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
     lets, rbe = _rbe_alpha_curve(lem, CARBON_IONS)
 
     i_peak = int(np.argmax(rbe))
@@ -431,7 +436,7 @@ def test_golden_lem4_rbe10_below_rbe_alpha() -> None:
     shows); below ~30 keV/um the single-particle approximation dips RBE_alpha below
     1 (documented low-LET limitation), where the relation need not hold.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
     lets, rbe_alpha = _rbe_alpha_curve(lem, CARBON_IONS)
     rbe10 = [_rbe10(lem, ion) for ion in sorted(CARBON_IONS, key=_SP.let_keV_um)]
 
@@ -471,7 +476,7 @@ def test_golden_lem4_reproduces_friedrich2012_v79_carbon_figure3() -> None:
     # loop's Poisson mean instead) but runs far above the published line, so
     # reproducing Fig. 3 REQUIRES the legacy TRiP98-tuned cap. Pinning it here
     # records exactly that: the match is contingent on that constant, not derived.
-    lem = LEM4(photon=V79, cell=V79_CELL, legacy_trip98_cluster_index_cap=0.95)
+    lem = LEM4(photon=V79, cell=V79_CELL, legacy_trip98_cluster_index_cap=0.95, stopping_power=_SP)
 
     model_alpha = f12.get_curve("fig3_v79_rbe_vs_let", series="calc", variant="rbe_alpha")
     rms_model_alpha, n_model_alpha = _rms_alpha_vs_curve(lem, 6, 12, V79.alpha_x, model_alpha)
@@ -510,7 +515,7 @@ def test_golden_lem4_cluster_index_and_deq_rise_with_let() -> None:
     clusters more loops, so C_I rises with LET; since C_g(D) is monotone, the
     matched photon-equivalent dose D_eq rises with C_I as well.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
     ions = sorted(CARBON_IONS, key=_SP.let_keV_um)
     c_i = [lem.cluster_index(ion) for ion in ions]
     d_eq = [lem.photon_equivalent_dose(c) for c in c_i]
@@ -618,7 +623,7 @@ def test_golden_lem4_reproduces_elsasser2010_v79_figure4a() -> None:
     # Legacy-capped for the same reason as the Fig. 4b golden below: the digitized
     # series reach below 2.206 MeV/u, where C_I saturates, and matching the
     # published line there is contingent on the TRiP98-tuned cap.
-    lem = LEM4(photon=photon, cell=cell, legacy_trip98_cluster_index_cap=0.95)
+    lem = LEM4(photon=photon, cell=cell, legacy_trip98_cluster_index_cap=0.95, stopping_power=_SP)
 
     def clip(curve: es10.Elsasser2010Curve, let_max: float) -> es10.Elsasser2010Curve:
         xy = [(x, y) for x, y in zip(curve.x, curve.y, strict=True) if x <= let_max]
@@ -683,7 +688,7 @@ def test_golden_lem4_reproduces_elsasser2010_hsg_figure4b(particle: str, z: int,
     # series runs past the point where the whole profile fits inside one giant loop
     # and the single-central-traversal mean field has no cluster index to give.
     # Reproducing the published line there is contingent on the TRiP98-tuned cap.
-    lem = LEM4(photon=photon, cell=cell, legacy_trip98_cluster_index_cap=0.95)
+    lem = LEM4(photon=photon, cell=cell, legacy_trip98_cluster_index_cap=0.95, stopping_power=_SP)
 
     alpha_model = es10.get_curve(
         "fig4b_hsg_rbe_vs_let", particle=particle, series="calc", variant="model_rbe_alpha"
