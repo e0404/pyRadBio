@@ -590,7 +590,7 @@ def z_slope_point(
             "b_cut_um": b_cut_um,
             "alpha_z": z_lq.alpha,
             "beta_z": z_lq.beta,
-            "stopping_power": stopping_power_label(model.stopping_power),
+            "stopping_power": stopping_power_identifier(model.stopping_power),
         }
         for zi, lk, le, sl, ct in zip(
             curve.z_Gy, curve.log_kill, curve.log_kill_err, slope, curve.counts, strict=True
@@ -599,7 +599,7 @@ def z_slope_point(
     return ZSlopePoint(rows=rows, curve=curve, z_lq=z_lq)
 
 
-def stopping_power_label(stopping_power: object) -> str:
+def stopping_power_identifier(stopping_power: object) -> str:
     """The identifier a z-slope row records for its LET source.
 
     The ``name`` the stopping-power classes carry (``"ns1970+bethe"``), else the class name:
@@ -702,7 +702,7 @@ def z_slope_fingerprint(stopping_power: StoppingPower | None = None) -> list[dic
             "engine": "numpy",
             "alpha_z": point.z_lq.alpha,
             "beta_z": point.z_lq.beta,
-            "stopping_power": stopping_power_label(model.stopping_power),
+            "stopping_power": stopping_power_identifier(model.stopping_power),
             **{column: [row[column] for row in point.rows] for column in columns},
         }
     ]
@@ -744,7 +744,7 @@ __all__ = [
     "load_z_slope_reference",
     "mc_reference_fingerprint",
     "montecarlo_lq_jackknife",
-    "stopping_power_label",
+    "stopping_power_identifier",
     "z_slope_fingerprint",
     "z_slope_point",
     "z_traversals",

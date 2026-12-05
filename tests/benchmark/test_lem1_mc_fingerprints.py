@@ -325,10 +325,12 @@ class _ProtocolOnlyStoppingPower:
         return float(self._inner.let_keV_um(ion))
 
 
-def test_stopping_power_label_falls_back_to_the_class_name() -> None:
-    assert s97.stopping_power_label(select_stopping_power("ns1970")) == "ns1970+bethe"
-    assert s97.stopping_power_label(_ProtocolOnlyStoppingPower()) == "_ProtocolOnlyStoppingPower"
-    assert s97.stopping_power_label(s97.cho_lem1().stopping_power) == "DefaultStoppingPower"
+def test_stopping_power_identifier_falls_back_to_the_class_name() -> None:
+    assert s97.stopping_power_identifier(select_stopping_power("ns1970")) == "ns1970+bethe"
+    assert (
+        s97.stopping_power_identifier(_ProtocolOnlyStoppingPower()) == "_ProtocolOnlyStoppingPower"
+    )
+    assert s97.stopping_power_identifier(s97.cho_lem1().stopping_power) == "DefaultStoppingPower"
 
 
 def test_z_slope_fingerprint_runs_at_the_library_default() -> None:
