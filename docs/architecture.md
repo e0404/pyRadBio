@@ -58,8 +58,10 @@ Principles
   phi(E)S(E) from the model's own stopping power), and the per-family mixing
   quantities are dose-averaged over them: `(alpha, sqrt(beta))` by default,
   `z*_1D` for `MKMModel` (`_mixing_quantities` / `_lq_from_mixed`), the LET for
-  the phenomenological models. Katz, NanOx and the spectrum MKMs refuse fields
-  by overriding `_alpha_beta_field`.
+  the phenomenological models, and for the spectrum MKMs the specific-energy
+  moments each paper averages (`z*_1D` for mMKM/IMK; `z_d,D`, `z*_d,D`, `z_n,D`
+  for SMK/OSMK), i.e. the dose-weighted `d(y)`. Katz and NanOx refuse fields by
+  overriding `_alpha_beta_field`.
 
 Model interface (`models/base.py`)
 - Every family implements the same positional interface on `BiophysicalModel`:

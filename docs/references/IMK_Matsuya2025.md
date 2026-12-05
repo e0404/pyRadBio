@@ -256,3 +256,10 @@ model mean, 95% CI and four measured points each; digitized in
   overrides the only place it enters). Constructors set the mMKM default; it is
   not a fitted quantity.
 - Implement `RBE_MN` as `alpha*/alpha_photon`, manifestly `h`-free.
+- **Mixed fields.** The 2025 paper prints no beam-mixing rule: its `y*` (eq. 2)
+  is a functional of the field's `d(y)`, scored by PHITS `[t-sed]` including
+  fragments. A `RadiationField` is therefore mixed on the dose-weighted `d(y)`,
+  i.e. on the dose-averaged `z*_1D` inherited from `ModifiedMKM` (the form
+  Inaniwa 2010 eq. 8 prints for the same `alpha`); `beta = F beta0` does not
+  depend on the field. Matsuya et al. 2020 (*Cells* 9:1117), cited for mixed
+  fields, has not been read for this.

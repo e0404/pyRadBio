@@ -143,6 +143,47 @@ from pyradbio.models.mkm.spectrum_models import clear_microdosimetry_cache
 clear_microdosimetry_cache()
 ```
 
+### Mixed fields
+
+Every spectrum-based model takes a [`RadiationField`][pyradbio.core.radiation.RadiationField]
+wherever it takes an ion (see [Radiation fields and mixing](../fields.md)). The field is
+mixed on its **dose-weighted single-event spectrum**
+\( d_\text{mix}(y) = \sum_i w_i\, d_i(y) \), with \( w_i \) the dose fractions. The
+quantities these models integrate are linear in \( d(y) \), so this is the dose average
+of the per-ion quantity, which is how each paper states its rule:
+
+| Model | What is dose-averaged | Source |
+| --- | --- | --- |
+| `ModifiedMKM`, `IMKModel` | \( z^*_{1D} \) | Inaniwa et al. 2010, eq. (8) |
+| `StochasticMKM` | \( \bar z_{d,D} \), \( \bar z^*_{d,D} \), \( \bar z_{n,D} \), then eqs. (15), (16), (24) at the field's values | Inaniwa & Kanematsu 2018, eqs. (27) to (31) |
+| `OSMK2021` | the same three; \( R \) is evaluated once, at the field's \( \bar z_{d,D} \) | Inaniwa et al. 2021, eqs. (21) to (24) |
+| `OSMK2023` | the same three, rescored at the hypoxic site | Inaniwa & Kanematsu 2023, eqs. (6) to (12) |
+| `MCFMKMModel` | \( \alpha \) and \( \sqrt\beta \) | Hartzell et al. 2025 (doi:10.1088/1361-6560/adcfec), eq. (5) |
+
+Two consequences are easy to miss. The SMK's \( \beta \) of a field is the *ratio* of two
+dose averages, \( \beta_0\, \bar z^*_{d,D} / \bar z_{d,D} \), and not the dose-averaged
+\( \sqrt\beta \) of the default LQ rule. And OSMK 2021 evaluates the radioresistance at the
+field's mean radiation quality, not per component; the 2021 paper names this as its
+approximation, and OSMK 2023 is the event-by-event alternative.
+
+Binned components are integrated on the energy sub-grid like for every other model, and
+`pO2_mmHg` and `schedule` work on a field exactly as on an ion:
+
+```python
+from pyradbio import RadiationField, SpectrumComponent
+
+fast = Ion(Z=6, A=12, energy_MeV_u=200.0)
+slow = Ion(Z=6, A=12, energy_MeV_u=12.0)
+field = RadiationField([SpectrumComponent(fast, dose_Gy=1.5), SpectrumComponent(slow, dose_Gy=0.5)])
+
+print(mmkm.alpha_beta(field))  # alpha from the dose-averaged z*_1D
+```
+
+`field_dose_spectrum(field)` returns \( d_\text{mix}(y) \) itself, as scored by the
+spectrum engine. The mixed-field rules are tested against hand-written dose averages; no
+published SOBP value is reproduced yet, see
+[`ROADMAP.md`](https://github.com/e0404/pyRadBio/blob/develop/ROADMAP.md).
+
 ## Published parameter sets
 
 | Constructor | Source |
@@ -171,6 +212,7 @@ from pyradbio.models.mkm import StochasticMKM
 smk = StochasticMKM.hsg_inaniwa2018()
 print(smk.alpha_beta(carbon))  # the LQ core (alpha_SMK, beta_SMK)
 print(smk.survival(carbon, 2.0))  # eq. (24): not exp(-alpha D - beta D^2)
+print(smk.survival(field, 2.0))  # the mixed field of the section above
 print(smk.survival_valid_to_Gy(carbon))  # where the truncated expansion stops being controlled
 ```
 
@@ -200,6 +242,7 @@ print(osmk21.alpha_beta(carbon, pO2_mmHg=1.0))
 print(osmk21.oer_at_survival(carbon, pO2_mmHg=1.0))  # OER at 10% survival
 print(osmk23.alpha_beta(carbon, pO2_mmHg=1.0))
 print(osmk23.alpha_beta(carbon, pO2_mmHg=math.inf))  # the strict R = 1 limit
+print(osmk21.alpha_beta(field, pO2_mmHg=1.0))  # a mixed field under hypoxia
 ```
 
 `pO2_mmHg` defaults to 160 mmHg, the papers' experimental aerobic reference. That is *not*

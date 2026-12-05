@@ -71,6 +71,28 @@ specific energy (eqs. 11-12) and ``z_n`` its nucleus counterpart (eq. 7) -- the
 second site size. Note ``z0`` is a *free fit parameter* in SMK, not the Kase
 geometric relation mMKM uses.
 
+Mixed fields
+------------
+A [`RadiationField`][] is mixed on its **dose-weighted single-event spectrum**
+``d_mix(y) = sum_i w_i d_i(y)`` (``w_i`` the dose fractions) -- what a
+microdosimeter in the field measures. Every quantity these models integrate is
+linear in ``d(y)``, so that is the dose average of the per-ion quantity, which
+is how each paper writes its rule:
+
+* mMKM, IMK -- ``z*_1D`` (Inaniwa et al. 2010 eq. 8,
+  doi:10.1088/0031-9155/55/22/008);
+* SMK -- ``z_d,D``, ``z*_d,D`` and ``z_n,D`` (Inaniwa & Kanematsu 2018 eqs.
+  29-31), entering eqs. (15), (16) and (24) as the field's values (eq. 27);
+* OSMK -- the same three (2021 eqs. 22-24), with ``R`` at the field's ``z_d,D``;
+* MCF MKM -- ``alpha`` and ``sqrt(beta)`` (Hartzell et al. 2025 eq. 5,
+  doi:10.1088/1361-6560/adcfec): its ``alpha`` and ``sqrt(beta)`` are each one
+  integral over ``d(y)``.
+
+The averages run over the nodes of [`dose_quadrature`][] through the
+[`BiophysicalModel`][pyradbio.models.base.BiophysicalModel] template, so a binned
+component is integrated on the energy sub-grid, never at its bin centre.
+`_SpectrumMKModel.field_dose_spectrum` returns ``d_mix(y)`` itself.
+
 Numerics
 --------
 The integrals are ``integral h(y) d(y) dy`` evaluated with Simpson quadrature on
@@ -99,7 +121,7 @@ from scipy.special import logsumexp
 
 from pyradbio.core.constants import KEVUM_PER_GY_UM2_GCM3, WATER_DENSITY_G_CM3
 from pyradbio.core.lq import LQParameters, dose_for_survival
-from pyradbio.core.mixing import Spacing
+from pyradbio.core.mixing import DEFAULT_SUB_NODES, Spacing, dose_quadrature
 from pyradbio.core.photon import PhotonParameters
 from pyradbio.core.radiation import Ion, RadiationField
 from pyradbio.micro.impact_parameter import specific_energy_impact_profile
@@ -109,7 +131,11 @@ from pyradbio.micro.lineal_energy import (
     SpectrumEngine,
     SphericalSite,
 )
-from pyradbio.micro.multi_event import multi_event_density, single_event_density
+from pyradbio.micro.multi_event import (
+    mixed_single_event_density,
+    multi_event_density,
+    single_event_density,
+)
 from pyradbio.models.base import (
     BiophysicalModel,
     ModelCapabilities,
@@ -201,6 +227,64 @@ def _normalized_dose_spectrum(
     if area <= 0.0:
         raise ValueError("d(y) must have positive area")
     return y, d / area
+
+
+_SUPPORT_EDGE_HALF_WIDTH: float = 1.0e-7
+"""Relative half-width of the Simpson panel that carries the jump of a mixed
+``d(y)`` at a component's support edge (`_support_aligned_grid`). The panel's
+contribution to any integral is of this relative order.
+"""
+
+
+def _support_aligned_grid(
+    component_grids: list[npt.NDArray[np.float64]],
+) -> npt.NDArray[np.float64]:
+    """A common ``y`` grid on which Simpson sees no component's support edge inside a panel.
+
+    `scipy.integrate.simpson` fits one parabola to each consecutive pair of
+    intervals. The mixed ``d(y)`` of several spectra jumps wherever one of them
+    starts or ends, and it is identically zero in the gap between disjoint
+    ones; a parabola across such a point (the plain union of the nodes puts one
+    there) creates or removes spectral mass -- a factor ~45 for uniform spectra
+    on [1, 2] and [100, 200]. Adding nodes next to the edges does not help by
+    itself: the non-uniform Simpson weights ``(h0 + h1)/6 (2 - h1/h0)`` turn
+    large and negative when a short interval is paired with a long one.
+
+    So the grid is assembled from pieces that each hold an **even** number of
+    intervals, which keeps every panel inside one piece:
+
+    * between two neighbouring support edges, a log-uniform piece with at least
+      twice as many intervals as any component has nodes there (two if none
+      has: an empty gap integrates to exactly zero);
+    * at every interior edge ``b``, the single uniform panel
+      ``b (1 - eps), b, b (1 + eps)`` with ``eps`` = `_SUPPORT_EDGE_HALF_WIDTH`,
+      across which the jump happens and whose weight is negligible.
+
+    ``component_grids`` are the components' own sorted, positive ``y`` nodes.
+    """
+    eps = _SUPPORT_EDGE_HALF_WIDTH
+    edges: list[float] = []
+    for edge in sorted(
+        {float(y[0]) for y in component_grids} | {float(y[-1]) for y in component_grids}
+    ):
+        # Edges closer than a few panel widths share one panel.
+        if not edges or edge > edges[-1] * (1.0 + 8.0 * eps):
+            edges.append(edge)
+    pieces: list[npt.NDArray[np.float64]] = []
+    last = len(edges) - 1
+    for k in range(last):
+        lo = edges[k] if k == 0 else edges[k] * (1.0 + eps)
+        hi = edges[k + 1] if k + 1 == last else edges[k + 1] * (1.0 - eps)
+        inside = max(int(np.count_nonzero((y >= lo) & (y <= hi))) for y in component_grids)
+        piece: npt.NDArray[np.float64] = np.geomspace(
+            lo, hi, max(2 * inside, 2) + 1, dtype=np.float64
+        )  # an even number of intervals
+        piece[0], piece[-1] = lo, hi
+        pieces.append(piece)
+        if k + 1 != last:  # the piece's last node opens the edge panel
+            pieces.append(np.array([edges[k + 1]], dtype=np.float64))
+    grid: npt.NDArray[np.float64] = np.concatenate(pieces)
+    return grid
 
 
 def _dose_spectrum_of(
@@ -556,10 +640,8 @@ class _SpectrumMKModel(BiophysicalModel):
     turned into specific energies -- see `specific_energies`.
     """
 
-    capabilities: ClassVar[ModelCapabilities] = ModelCapabilities(
-        mixed_field=False, spectrum_route=True
-    )
-    """Ion and spectrum routes; mixed fields are a follow-up (see ``_alpha_beta_field``)."""
+    capabilities: ClassVar[ModelCapabilities] = ModelCapabilities(spectrum_route=True)
+    """Ion, mixed-field and spectrum routes."""
 
     nucleus_radius_um: float
     domain_radius_um: float = 0.28
@@ -735,28 +817,80 @@ class _SpectrumMKModel(BiophysicalModel):
         """
         return self.alpha_beta_from_spectrum(self._single_event_spectrum(ion))
 
-    def _require_ion(self, field: Ion | RadiationField) -> Ion:
-        """The ion of a single-ion call; mixed fields are refused like `alpha_beta`."""
-        if isinstance(field, Ion):
-            return field
-        raise NotImplementedError(
-            f"{type(self).__name__} does not mix fields yet; evaluate each Ion component, "
-            "or pass a combined d(y) to the spectrum entry points."
-        )
+    # ---- mixed fields ---------------------------------------------------
+    def _dose_weight_stopping_power(self, ion: Ion) -> float:
+        """LET [keV/um] from the model's own stopping power, for fluence components."""
+        return self._stopping_power().let_keV_um(ion)
 
-    def _alpha_beta_field(
-        self, field: RadiationField, *, sub_nodes: int, spacing: Spacing
-    ) -> LQParameters:
-        """Mixed [`RadiationField`][] support is a follow-up.
+    def field_dose_spectrum(
+        self,
+        field: RadiationField | Ion,
+        *,
+        sub_nodes: int = DEFAULT_SUB_NODES,
+        spacing: Spacing = "log",
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """The field's dose-weighted single-event spectrum ``(y, d_mix(y))``.
 
-        The field's combined ``d(y)`` is the natural input; per-component
-        dose-averaging of ``alpha``/``sqrt(beta)`` is the alternative (Hartzell
-        eq 5).
+        ``d_mix(y) = sum_i w_i d_i(y)``: the unit-area domain-scored ``d_i(y)``
+        of every quadrature node of ``field``
+        ([`dose_quadrature`][], so a binned component contributes its energy
+        sub-grid), weighted by its dose fraction ``w_i`` (the ``y d(y)`` line of
+        Hartzell et al. 2025 eq. 5), each component interpolated linearly in
+        ``ln y`` and zero outside its own range, with unit area. One distinct
+        ion returns its own spectrum on its own grid.
+
+        The grid is built for the Simpson rule every model integral applies to
+        it (`_support_aligned_grid`): a component's ``d(y)`` generally ends at
+        a nonzero value, and a Simpson panel that straddles such an edge -- or
+        the empty gap between two disjoint spectra -- would invent spectral
+        mass there. So the ``y`` axis is cut at every component's two support
+        edges, each piece is sampled log-uniformly with an even number of
+        intervals (at least twice as many as any component has nodes in it),
+        and the jump at a cut sits in a panel of negligible width. Pass the
+        returned pair on unchanged; a subset of its nodes loses that alignment.
+
+        This is the spectrum of the engine route (the injected ``engine``, else
+        the default amorphous one in a sphere of radius ``domain_radius_um``).
+        It is a *view* of the field. The field route of
+        [`alpha_beta`][pyradbio.models.base.BiophysicalModel.alpha_beta] averages
+        the per-ion quantities instead, which is the same construction without
+        the regridding error. Demonstrated in the tests: within 1e-5 on the MCF
+        MKM ``alpha`` and ``beta`` for smooth spectra, within 1e-4 on the
+        moments and on ``alpha``/``beta`` for box-shaped spectra that are
+        disjoint, partly overlapping, nested or touching. With the default
+        amorphous engine, whose ``d(y)`` is not smooth between its own nodes,
+        only 1.5e-2 on ``alpha`` is asserted (a few 1e-3 in the cases looked
+        at). For mMKM and SMK without an engine the field route is moreover in
+        the ``site_geometry`` of the impact-parameter route, which this
+        spectrum does not carry.
         """
-        raise NotImplementedError(
-            "mixed-field RBE is a follow-up; call alpha_beta_from_spectrum with a "
-            "combined d(y), or alpha_beta on each Ion component."
-        )
+        if isinstance(field, Ion):
+            quadrature = [(field, 1.0)]
+        else:
+            quadrature = dose_quadrature(
+                field, self._dose_weight_stopping_power, sub_nodes=sub_nodes, spacing=spacing
+            )
+        total = math.fsum(dose for _ion, dose in quadrature)
+        if total <= 0.0:
+            raise ValueError("total dose must be positive")
+        spectra: dict[Ion, tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = {}
+        for ion, _dose in quadrature:
+            if ion not in spectra:
+                spectra[ion] = _normalized_dose_spectrum(
+                    *_dose_spectrum_of(self._single_event_spectrum(ion))
+                )
+        if len(spectra) == 1:
+            (only,) = spectra.values()
+            return only
+        grid = _support_aligned_grid([y for y, _d in spectra.values()])
+        log_grid = np.log(grid)
+        mixed = np.zeros(grid.size, dtype=np.float64)
+        for ion, dose in quadrature:
+            y, d = spectra[ion]
+            on_grid = np.interp(log_grid, np.log(y), d, left=0.0, right=0.0)
+            # Unit area again on the common grid, so regridding cannot shift the weights.
+            mixed += (dose / total) * on_grid / float(simpson(on_grid, x=grid))
+        return _normalized_dose_spectrum(grid, mixed)
 
     def _single_event_spectrum(self, ion: Ion) -> Spectrum:
         """Single-event ``d(y)`` for ``ion``, scored in the **domain**.
@@ -984,6 +1118,21 @@ class MCFMKMModel(_SpectrumMKModel):
 
     nucleus_radius_um: float = 4.5
 
+    def _mixing_quantities(self, ion: Ion) -> tuple[float, ...]:
+        """``(alpha, sqrt(beta))``, dose-averaged over a field (Hartzell 2025 eq. 5).
+
+        doi:10.1088/1361-6560/adcfec. Parisi et al. 2022
+        (doi:10.1088/1361-6560/ac7375) states no mixed-field rule -- its
+        benchmark excludes SOBP data (sec. 2.3.2); Hartzell et al. 2025, the
+        TOPAS implementation by the model's group, dose-averages ``alpha``
+        and ``sqrt(beta)`` per ion. For this model that is exact, not a convention: ``alpha`` and
+        ``sqrt(beta) = sqrt(beta0) integral c(y) d(y) dy`` are each linear in
+        ``d(y)``, so the rule equals the model evaluated on the dose-weighted
+        ``d_mix(y)`` (see `field_dose_spectrum`).
+        """
+        lq = self._alpha_beta_ion(ion)
+        return (lq.alpha, math.sqrt(lq.beta))
+
     def saturation_correction(
         self, y_keV_um: npt.NDArray[np.float64] | float
     ) -> npt.NDArray[np.float64]:
@@ -1060,6 +1209,20 @@ class ModifiedMKM(_SpectrumMKModel):
     def _alpha_beta_ion(self, ion: Ion) -> LQParameters:
         """``alpha`` from ``z*_1D`` in ``site_geometry`` (cylinder by default)."""
         return self.alpha_beta_from_z_star_1D(self.specific_energies(ion).z_star_1D_Gy)
+
+    def _mixing_quantities(self, ion: Ion) -> tuple[float, ...]:
+        """``(z*_1D,)``: a field mixes on the dose-averaged ``z*_1D``.
+
+        Inaniwa et al. 2010 eq. (8), doi:10.1088/0031-9155/55/22/008 -- the
+        saturation-corrected ``y*`` of the field's dose-weighted ``d(y)``
+        (Kase et al. 2006, doi:10.1667/RR0536.1, measures exactly that with a
+        TEPC in the mixed beam).
+        """
+        return (self.specific_energies(ion).z_star_1D_Gy,)
+
+    def _lq_from_mixed(self, mixed: tuple[float, ...]) -> LQParameters:
+        (z_star_1D_Gy,) = mixed
+        return self.alpha_beta_from_z_star_1D(z_star_1D_Gy)
 
     def alpha_beta_from_z_star_1D(self, z_star_1D_Gy: float) -> LQParameters:
         """``alpha = alpha0 + beta0 z*_1D``; ``beta = beta0``.
@@ -1168,7 +1331,7 @@ class StochasticMKM(_SpectrumMKModel):
     """
 
     capabilities: ClassVar[ModelCapabilities] = ModelCapabilities(
-        mixed_field=False, lq_exact=False, spectrum_route=True
+        lq_exact=False, spectrum_route=True
     )
     """Survival is eq. (24), not LQ: ``alpha_beta`` is the LQ core only."""
 
@@ -1352,9 +1515,9 @@ class StochasticMKM(_SpectrumMKModel):
         return reshaped
 
     def nucleus_single_event_density(
-        self, ion: Ion
+        self, field: Ion | RadiationField
     ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
-        """``f_n,1(z_n)`` for one traversal of the nucleus by ``ion``.
+        """``f_n,1(z_n)`` for one traversal of the nucleus by ``field``.
 
         Sato & Furusawa 2012 eqs. (23)-(25). Note the paper does **not** score this
         with a microdosimetry engine and says why: the PHITS microdosimetric
@@ -1363,10 +1526,25 @@ class StochasticMKM(_SpectrumMKModel):
         ``f_n,1`` from the particle's LET and the sphere geometry instead, which is
         what this reproduces. For a mono-energetic ion the paper's LET distribution
         ``F_L(L)`` collapses to a single LET.
+
+        For a [`RadiationField`][] it is eq. (23) as printed,
+        ``f_n,1(z_n) = integral F_L(L) f_n,1(z_n; L) dL``, with ``F_L`` the
+        *frequency* (fluence) distribution of LET: each quadrature node of the
+        field ([`dose_quadrature`][], default sub-grid) carries its dose over
+        its LET as event weight. See [`mixed_single_event_density`][].
         """
-        let_keV_um = self._stopping_power().let_keV_um(ion)
-        return single_event_density(
-            let_keV_um=let_keV_um,
+        stopping_power = self._stopping_power()
+        if isinstance(field, Ion):
+            return single_event_density(
+                let_keV_um=stopping_power.let_keV_um(field),
+                radius_um=self.nucleus_radius_um,
+                nodes=self.nucleus_density_nodes,
+            )
+        quadrature = dose_quadrature(field, self._dose_weight_stopping_power)
+        lets = [stopping_power.let_keV_um(ion) for ion, _dose in quadrature]
+        return mixed_single_event_density(
+            lets_keV_um=lets,
+            event_weights=[dose / let for (_ion, dose), let in zip(quadrature, lets, strict=True)],
             radius_um=self.nucleus_radius_um,
             nodes=self.nucleus_density_nodes,
         )
@@ -1382,14 +1560,56 @@ class StochasticMKM(_SpectrumMKModel):
     def survival(
         self, field: Ion | RadiationField, dose_Gy: float | npt.NDArray[np.float64]
     ) -> float | npt.NDArray[np.float64]:
-        """Eq. (24) survival for one ion, scoring both site sizes (scalar or array dose).
+        """Eq. (24) survival, scoring both site sizes (scalar or array dose).
 
         Goes through `_SpectrumMKModel.specific_energies`, so it honours
         ``site_geometry`` (cylinder by default -- the paper's own geometry), and
-        ``nucleus_treatment`` decides which survival curve is evaluated.
+        ``nucleus_treatment`` decides which survival curve is evaluated. A
+        [`RadiationField`][] enters through its dose-averaged moments (eq. 27
+        with eqs. 29-31; see `_mixing_quantities`).
         """
-        curve = self._survival_curve(self._require_ion(field), dose_Gy)
+        curve = self._survival_curve(field, dose_Gy)
         return float(curve) if np.ndim(dose_Gy) == 0 else curve
+
+    # ---- mixed fields: eqs. (27)-(31) -----------------------------------
+    def _mixing_quantities(self, ion: Ion) -> tuple[float, ...]:
+        """``(z*_d,D, z_d,D, z_n,D, alpha0 factor)`` -- what a field dose-averages.
+
+        Inaniwa & Kanematsu 2018 eqs. (29)-(31): the three dose-mean specific
+        energies per event are dose-averaged over the beamlets (and, eqs.
+        33-35, over the particle spectrum of each), and the field's values
+        enter eqs. (15), (16) and (24) unchanged (eq. 27). ``beta_SMK`` of a
+        field is therefore a *ratio of two dose averages*, not the
+        dose-averaged ``sqrt(beta)`` of the generic LQ rule.
+
+        The fourth entry is Sato & Furusawa 2012's ``z*_d,F / z_d,F`` factor
+        on ``alpha0`` (their eq. 33), ``1.0`` under ``inaniwa_moments``. No
+        paper prints its mixing rule; it follows from the dose-weighted
+        ``d_mix(y)``: component ``i`` contributes events at a rate proportional
+        to ``D_i / z_F,i``, so the ratio of the field's two frequency means is
+        the dose average of the per-ion ratios.
+        """
+        z = self.specific_energies(ion)
+        return (z.z_star_1D_Gy, z.z_1D_Gy, z.z_nucleus_Gy, self._alpha0_ratio(z))
+
+    def _lq_from_mixed(self, mixed: tuple[float, ...]) -> LQParameters:
+        """Eqs. (15)-(16) at the (dose-averaged) moments of `_mixing_quantities`."""
+        z_star_1D_Gy, z_1D_Gy, _z_nucleus_Gy, alpha0_ratio = mixed
+        return self.alpha_beta_from_specific_energies(
+            z_star_1D_Gy=z_star_1D_Gy,
+            z_1D_Gy=z_1D_Gy,
+            alpha0_saturation_ratio=alpha0_ratio,
+        )
+
+    def _field_moments(self, field: Ion | RadiationField) -> tuple[float, ...]:
+        """`_mixing_quantities` of an ion, or their dose average over a field.
+
+        The survival entry points take no sub-grid arguments, so a field is
+        expanded on the default sub-grid, as the LQ families' ``survival`` does.
+        """
+        if isinstance(field, Ion):
+            return self._mixing_quantities(field)
+        return self._mixed_quantities(field, sub_nodes=DEFAULT_SUB_NODES, spacing="log")
 
     def _log_kill(self, field: Ion | RadiationField, dose_Gy: float) -> float:
         """Effect of the selected nucleus treatment, without exponentiating it.
@@ -1400,21 +1620,16 @@ class StochasticMKM(_SpectrumMKModel):
         prevents survival underflow; it does not improve the FFT tail accuracy
         or extend the physical validity of the Taylor expansion.
         """
-        ion = self._require_ion(field)
-        z = self.specific_energies(ion)
-        lq = self.alpha_beta_from_specific_energies(
-            z_star_1D_Gy=z.z_star_1D_Gy,
-            z_1D_Gy=z.z_1D_Gy,
-            alpha0_saturation_ratio=self._alpha0_ratio(z),
-        )
+        moments = self._field_moments(field)
+        lq = self._lq_from_mixed(moments)
         if self.nucleus_treatment == "numerical":
-            grid, single_mass = self.nucleus_single_event_density(ion)
+            grid, single_mass = self.nucleus_single_event_density(field)
             grid, mass = multi_event_density(grid, single_mass, dose_Gy=dose_Gy)
             positive = mass > 0.0
             grid = grid[positive]
             log_terms = np.log(mass[positive]) - (lq.alpha * grid + lq.beta * grid * grid)
             return max(0.0, -float(logsumexp(log_terms)))
-        return self._taylor_log_kill(dose_Gy, lq, z.z_nucleus_Gy)
+        return self._taylor_log_kill(dose_Gy, lq, moments[2])
 
     def _taylor_log_kill(self, dose_Gy: float, lq: LQParameters, z_nucleus_Gy: float) -> float:
         """Eq. (24): ``alpha D + beta D^2 - log1p(gamma D)``.
@@ -1432,27 +1647,17 @@ class StochasticMKM(_SpectrumMKModel):
         return max(0.0, effect - math.log1p(correction))
 
     def _survival_curve(
-        self, ion: Ion, dose_Gy: npt.NDArray[np.float64] | float
+        self, field: Ion | RadiationField, dose_Gy: npt.NDArray[np.float64] | float
     ) -> npt.NDArray[np.float64]:
-        """Eq. (24) (or Sato eq. 7 under ``"numerical"``) on the ion's moments."""
-        z = self.specific_energies(ion)
+        """Eq. (24) (or Sato eq. 7 under ``"numerical"``) on the field's moments."""
+        moments = self._field_moments(field)
+        lq = self._lq_from_mixed(moments)
         if self.nucleus_treatment == "numerical":
-            lq = self.alpha_beta_from_specific_energies(
-                z_star_1D_Gy=z.z_star_1D_Gy,
-                z_1D_Gy=z.z_1D_Gy,
-                alpha0_saturation_ratio=self._alpha0_ratio(z),
-            )
-            z_grid, mass = self.nucleus_single_event_density(ion)
+            z_grid, mass = self.nucleus_single_event_density(field)
             return self.survival_from_nucleus_density(
                 dose_Gy, lq=lq, z_Gy=z_grid, single_event_mass=mass
             )
-        return self.survival_from_specific_energies(
-            dose_Gy,
-            z_star_1D_Gy=z.z_star_1D_Gy,
-            z_1D_Gy=z.z_1D_Gy,
-            z_nucleus_Gy=z.z_nucleus_Gy,
-            alpha0_saturation_ratio=self._alpha0_ratio(z),
-        )
+        return self._survival(dose_Gy, lq, moments[2])
 
     def _alpha0_ratio(self, z: SiteSpecificEnergies) -> float:
         """Sato eq. (33)'s ``z*_d,F / z_d,F`` factor from a moment bundle.
@@ -1491,12 +1696,7 @@ class StochasticMKM(_SpectrumMKModel):
         The non-LQ ``(1 + gamma D)`` factor is not in these parameters; use
         [`survival`][] / [`dose_for_survival`][] for the actual curve.
         """
-        z = self.specific_energies(ion)
-        return self.alpha_beta_from_specific_energies(
-            z_star_1D_Gy=z.z_star_1D_Gy,
-            z_1D_Gy=z.z_1D_Gy,
-            alpha0_saturation_ratio=self._alpha0_ratio(z),
-        )
+        return self._lq_from_mixed(self._mixing_quantities(ion))
 
     def _nucleus_spectrum(self, ion: Ion) -> Spectrum:
         """Nucleus-scored ``d(y)`` from [`nucleus_engine`][] (or the default engine)."""
@@ -1611,24 +1811,19 @@ class StochasticMKM(_SpectrumMKModel):
         return self._rbe_numeric(survival_fraction, lq, z_n)
 
     def dose_for_survival(self, field: Ion | RadiationField, survival_fraction: float) -> float:
-        """Dose reaching ``survival_fraction`` for one ion [Gy], on the active paths.
+        """Dose reaching ``survival_fraction`` [Gy], on the active paths.
 
-        The single place both treatment axes are resolved for an ion, so the
-        inherited [`rbe_at_survival`][pyradbio.models.base.BiophysicalModel.rbe_at_survival]
+        The single place both treatment axes are resolved for an ion or a field, so
+        the inherited [`rbe_at_survival`][pyradbio.models.base.BiophysicalModel.rbe_at_survival]
         cannot drift away from [`survival`][]. That is not free:
         ``domain_treatment`` enters through the eq.-(33) factor on ``alpha0``, and
         ``nucleus_treatment`` decides which survival curve is inverted. Getting
         either wrong is silent -- the RBE is a perfectly plausible number either way.
         """
-        ion = self._require_ion(field)
-        z = self.specific_energies(ion)
-        lq = self.alpha_beta_from_specific_energies(
-            z_star_1D_Gy=z.z_star_1D_Gy,
-            z_1D_Gy=z.z_1D_Gy,
-            alpha0_saturation_ratio=self._alpha0_ratio(z),
-        )
+        moments = self._field_moments(field)
+        lq = self._lq_from_mixed(moments)
         if self.nucleus_treatment == "numerical":
-            z_grid, mass = self.nucleus_single_event_density(ion)
+            z_grid, mass = self.nucleus_single_event_density(field)
 
             def curve(dose: float) -> float:
                 return float(
@@ -1638,13 +1833,13 @@ class StochasticMKM(_SpectrumMKModel):
                 )
 
             return self._invert_survival_curve(survival_fraction, curve)
-        return self._dose_for_survival_smk(survival_fraction, lq, z.z_nucleus_Gy)
+        return self._dose_for_survival_smk(survival_fraction, lq, moments[2])
 
-    def survival_valid_to_Gy(self, ion: Ion) -> float:
-        """Where the eq.-(24) expansion stops being controlled for one ion [Gy].
+    def survival_valid_to_Gy(self, field: Ion | RadiationField) -> float:
+        """Where the eq.-(24) expansion stops being controlled [Gy].
 
-        See [`survival_valid_to_Gy_from_spectra`][]; this scores the ion in
-        ``site_geometry``.
+        See [`survival_valid_to_Gy_from_spectra`][]; this scores an ion in
+        ``site_geometry`` and a field through its dose-averaged moments.
 
         ``inf`` under ``nucleus_treatment="numerical"``: that route averages
         ``S_n`` over ``f_n(z_n; D)`` rather than expanding it, so every value is a
@@ -1652,13 +1847,8 @@ class StochasticMKM(_SpectrumMKModel):
         """
         if self.nucleus_treatment == "numerical":
             return math.inf
-        z = self.specific_energies(ion)
-        lq = self.alpha_beta_from_specific_energies(
-            z_star_1D_Gy=z.z_star_1D_Gy,
-            z_1D_Gy=z.z_1D_Gy,
-            alpha0_saturation_ratio=self._alpha0_ratio(z),
-        )
-        return self._valid_to_Gy(lq, z.z_nucleus_Gy)
+        moments = self._field_moments(field)
+        return self._valid_to_Gy(self._lq_from_mixed(moments), moments[2])
 
     def _dose_for_survival_smk(
         self, survival_fraction: float, lq: LQParameters, z_n: float
