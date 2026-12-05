@@ -134,6 +134,7 @@ either an [`Ion`][pyradbio.core.radiation.Ion] or a
 | `rbe_at_survival(field, S)` | Iso-survival RBE, \(D_\mathrm{ref}(S) / D(S)\) (RBE\(_{10}\) at \(S = 0.1\)) |
 | `rbe_at_dose(field, dose_Gy)` | Iso-effect RBE at a given ion dose |
 | `alpha_beta_table(ions, energies)` | An [`AlphaBetaTable`][pyradbio.tables.alpha_beta.AlphaBetaTable] over an (ion, energy) grid |
+| `let_keV_um(ion)` | The LET the model scores the ion with, from its own stopping power (raises if it has none) |
 
 Model-specific axes extend these with keyword-only arguments and never change the positional
 signature: OSMK takes `pO2_mmHg=`, IMK a dose `schedule=`, Katz a `let_keV_um=`. Code written

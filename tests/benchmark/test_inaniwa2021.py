@@ -57,14 +57,14 @@ ANOXIC_CELLS = ["HSG", "V79", "CHO"]
 
 
 def _our_oer(model: OSMK2021, curve: OERCurve, lets: np.ndarray) -> np.ndarray:
-    """Our OER at ``lets``, inverting LET on the default stopping power; an
-    unreachable LET is an error here, never a silent NaN."""
-    return model_oer(model, curve, lets, default_stopping_power(), unreachable="raise")
+    """Our OER at ``lets``, inverting LET on the model's own (default) stopping
+    power; an unreachable LET is an error here, never a silent NaN."""
+    return model_oer(model, curve, lets, unreachable="raise")
 
 
 def _our_ratios(model: OSMK2021, cell: str, n: int = 18) -> np.ndarray:
     """Our OER / the paper's, pooled over every species and pO2 of one figure."""
-    return oer_ratios(model, cell, default_stopping_power(), n, unreachable="raise")
+    return oer_ratios(model, cell, n, unreachable="raise")
 
 
 def _sample_lets(curve: OERCurve, n: int = 18) -> np.ndarray:
@@ -286,34 +286,35 @@ class TestReconstructionHelpers:
         with pytest.raises(TypeError, match="OSMK2021"):
             with_scaled_z_domain(OSMK2023.hsg_inaniwa2023(), 1.07)  # type: ignore[arg-type]
 
-    def test_model_oer_is_the_hand_inversion(self) -> None:
+    def test_model_oer_is_the_hand_inversion_on_the_models_own_stopping_power(self) -> None:
         sp = SimpleBetheStoppingPower()
-        model = OSMK2021.hsg_inaniwa2021()
         curve = get_oer_curve("CHO", "C", "osmk", 3.8)  # a non-zero hypoxic arm
-        energy = energy_for_let_MeV_u(sp, 6, 12, 100.0)
-        want = model.oer_at_survival(Ion(6, 12, energy), pO2_mmHg=3.8)
-        assert model_oer(model, curve, [100.0], sp)[0] == want
+        for model, source in (
+            (OSMK2021.hsg_inaniwa2021(stopping_power=sp), sp),
+            (OSMK2021.hsg_inaniwa2021(), default_stopping_power()),
+        ):
+            energy = energy_for_let_MeV_u(source, 6, 12, 100.0)
+            want = model.oer_at_survival(Ion(6, 12, energy), pO2_mmHg=3.8)
+            assert model_oer(model, curve, [100.0])[0] == want
 
     def test_an_unreachable_LET_is_nan_or_raises(self) -> None:
         """Helium tops out near 178 keV/um (SimpleBethe), so 300 keV/um has no beam."""
-        sp = SimpleBetheStoppingPower()
-        model = OSMK2021.hsg_inaniwa2021()
+        model = OSMK2021.hsg_inaniwa2021(stopping_power=SimpleBetheStoppingPower())
         helium = get_oer_curve("HSG", "He", "osmk")
-        got = model_oer(model, helium, [300.0], sp)
+        got = model_oer(model, helium, [300.0])
         assert np.isnan(got[0])
         with pytest.raises(ValueError):
-            model_oer(model, helium, [300.0], sp, unreachable="raise")
+            model_oer(model, helium, [300.0], unreachable="raise")
 
     def test_oer_ratios_pools_every_series_in_order(self) -> None:
         """CHO, because only fig. 7 has more than one pressure: pressure-major order."""
-        sp = SimpleBetheStoppingPower()
-        model = OSMK2021.cho_inaniwa2021()
+        model = OSMK2021.cho_inaniwa2021(stopping_power=SimpleBetheStoppingPower())
         want: list[float] = []
         for po2 in pressures("CHO"):
             for curve in model_curves("CHO", po2).values():
-                lets = reconstruction_lets(curve, sp, 2)
-                want += list(model_oer(model, curve, lets, sp) / curve.interp(lets))
-        got = oer_ratios(model, "CHO", sp, 2)
+                lets = reconstruction_lets(curve, model, 2)
+                want += list(model_oer(model, curve, lets) / curve.interp(lets))
+        got = oer_ratios(model, "CHO", 2)
         assert len(got) == 18  # (4 + 1 + 2 + 2) species-pressure combinations x 2
         assert got.tolist() == want
 
@@ -328,11 +329,10 @@ class TestReconstructionHelpers:
             return ours
 
         monkeypatch.setattr(mod, "model_oer", nan_first)
-        sp = SimpleBetheStoppingPower()
-        model = OSMK2021.hsg_inaniwa2021()
-        kept = oer_ratios(model, "HSG", sp, 3, unreachable="raise")
+        model = OSMK2021.hsg_inaniwa2021(stopping_power=SimpleBetheStoppingPower())
+        kept = oer_ratios(model, "HSG", 3, unreachable="raise")
         assert len(kept) == 3 * 3 and np.isnan(kept).sum() == 3  # He/C/Ne, one NaN each
-        dropped = oer_ratios(model, "HSG", sp, 3)
+        dropped = oer_ratios(model, "HSG", 3)
         assert len(dropped) == 3 * 2 and not np.isnan(dropped).any()
 
     def test_scaled_copy_is_served_from_the_base_models_cache_entry(self) -> None:
