@@ -783,6 +783,15 @@ class _SpectrumMKModel(BiophysicalModel):
         """The model's LET source; [`default_stopping_power`][] by default."""
         return _resolve_stopping_power(self.stopping_power, self.density_g_cm3)
 
+    def let_keV_um(self, ion: Ion) -> float:
+        """LET [keV/um] of ``ion`` from this model's [`stopping_power`][] (resolved).
+
+        What the impact-parameter route and the default radial dose run on. An
+        injected ``engine`` scores ``d(y)`` on its own stopping power, so build it on
+        the same one.
+        """
+        return self._stopping_power().let_keV_um(ion)
+
     def _microdosimetry_key(self) -> _MicrodosimetryKey:
         """The inputs of the impact-parameter route, as the cache key.
 

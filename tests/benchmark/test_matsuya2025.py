@@ -24,6 +24,7 @@ so the pair is never mistaken for two validations.
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import math
 
@@ -256,9 +257,14 @@ _ANCHOR_DEVIATION = {
 }
 
 
+_SP = SimpleBetheStoppingPower()
+"""The goldens' one LET source: it places the carbon ion (`_carbon_at`) and every
+model scored on it is built on it."""
+
+
 def _carbon_at(let_keV_um: float) -> Ion:
     energy = energy_for_let_MeV_u(
-        SimpleBetheStoppingPower(),
+        _SP,
         6,
         12,
         let_keV_um,
@@ -295,9 +301,9 @@ def test_golden_reconstruction_of_the_four_anchors(geometry: str) -> None:
     """
     for (cell_line, let), expected in _ANCHOR_DEVIATION[geometry].items():
         built = (
-            IMKModel.hsg_matsuya2025(site_geometry=geometry)
+            IMKModel.hsg_matsuya2025(site_geometry=geometry, stopping_power=_SP)
             if cell_line == "HSG"
-            else IMKModel.scc_matsuya2025(site_geometry=geometry)
+            else IMKModel.scc_matsuya2025(site_geometry=geometry, stopping_power=_SP)
         )
         ours = built.specific_energies(_carbon_at(let)).z_star_1D_Gy
         theirs = RECOVERED_Z_STAR_1D_GY[(cell_line, let)]
@@ -319,7 +325,11 @@ def test_golden_rbe10_against_the_papers_own_curves() -> None:
         ("HSG", 100.0): +0.045,
     }
     for (cell_line, let), want in expected.items():
-        model = IMKModel.hsg_matsuya2025() if cell_line == "HSG" else IMKModel.scc_matsuya2025()
+        model = (
+            IMKModel.hsg_matsuya2025(stopping_power=_SP)
+            if cell_line == "HSG"
+            else IMKModel.scc_matsuya2025(stopping_power=_SP)
+        )
         ours = model.rbe_at_survival(_carbon_at(let), 0.1)
         ion_line = get_fig2_curve(cell_line=cell_line, series="cal", let_keV_um=let)
         photon_line = get_fig2_curve(cell_line=cell_line, series="cal", let_keV_um=0.0)
@@ -737,13 +747,15 @@ def test_microdosimetry_routes_build_the_four_routes(cell_line: str) -> None:
     assert list(routes) == ["impact/cyl", "impact/sph", "sato-AMF", "analytic"]
     assert PAPER_ROUTE in routes
     cyl, sph, sato, analytic = routes.values()
-    assert cyl == CELLS[cell_line]
+    assert cyl == dataclasses.replace(CELLS[cell_line], stopping_power=sp)
     assert (cyl.engine, sph.engine, sph.site_geometry) == (None, None, "sphere")
     assert isinstance(sato.engine, SatoLinealEnergyEngine)
     assert sato.engine.site == SphericalSite(diameter_um=2.0 * 0.42)
     assert sato.engine.stopping_power is sp
     assert isinstance(analytic.engine, AnalyticSpectrumEngine)
     for model in routes.values():
+        # one stopping power per run: every route's own LET source is the caller's
+        assert model.stopping_power is sp
         # every route scores eq. (6) on the fig.-2 photon reference as built
         assert model.reference_z_star_1D_Gy == RECOVERED_Z_STAR_1D_GY[(cell_line, 0.0)]
         assert model.domain_radius_um == 0.42
@@ -752,11 +764,11 @@ def test_microdosimetry_routes_build_the_four_routes(cell_line: str) -> None:
 def test_microdosimetry_routes_accept_the_other_cell_lines_and_reject_unknown() -> None:
     sp = SimpleBetheStoppingPower()
     routes = microdosimetry_routes("WI-38", stopping_power=sp)
-    assert routes["impact/cyl"] == IMKModel.wi38_matsuya2025()
+    assert routes["impact/cyl"] == IMKModel.wi38_matsuya2025(stopping_power=sp)
     # the site follows the preset's table-1 radius (0.50 um), not HSG's 0.42
     assert routes["sato-AMF"].engine.site == SphericalSite(diameter_um=2.0 * 0.50)
     du145 = microdosimetry_routes("du145", stopping_power=sp)
-    assert du145["impact/cyl"] == IMKModel.du145_matsuya2025()
+    assert du145["impact/cyl"] == IMKModel.du145_matsuya2025(stopping_power=sp)
     with pytest.raises(KeyError, match="table-1 cell line"):
         microdosimetry_routes("V79", stopping_power=sp)
 

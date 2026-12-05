@@ -98,7 +98,13 @@ print(ICRU90Procedure().let_keV_um(Ion(6, 12, 100.0)))
   LET(E). LET is not monotone in energy, so a LET below the Bragg peak has two solutions:
   `branch="high"` (the default) returns the one above the peak, `branch="low"` the one
   below, and `branch="bracket"` runs a plain bracketed root solve on `energy_bounds_MeV_u`.
-  It raises `ValueError` for a LET the ion never reaches.
+  It raises `ValueError` for a LET the ion never reaches. To run a model at a published
+  LET, invert on the model itself, `energy_for_let_MeV_u(model, Z, A, let)`: every model is
+  a stopping power through
+  [`let_keV_um()`][pyradbio.models.base.BiophysicalModel.let_keV_um], so the energy comes
+  off the same LET(E) the model scores the track with. Inverting on a separately built
+  source puts the x axis and the model on two different curves; label an energy axis with
+  `model.let_keV_um(ion)` for the same reason.
 - [`let_from_mass_stopping_power()`][pyradbio.track.stopping_power.let_from_mass_stopping_power]
   converts a mass stopping power in MeV cm²/g (the unit of the published tables) to keV/µm.
 

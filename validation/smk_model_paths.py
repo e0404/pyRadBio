@@ -54,6 +54,9 @@ FIGURES = figures_dir(globals().get("__file__"))
 if quick_mode():
     print("QUICK MODE (PYRADBIO_QUICK=1): coarse grids; numbers are not the quoted ones")
 
+# One stopping power per run: the d(y) engines, every model (its impact-parameter
+# route, nucleus and default radial dose) and the LET axis all use this one, so a
+# route difference below is microdosimetry, never two LET(E) curves.
 STOPPING = SimpleBetheStoppingPower()
 # The quick-mode energy subset every panel's LET scan falls back to [MeV/u].
 QUICK_ENERGIES = [1.0, 10.0, 100.0]
@@ -84,8 +87,8 @@ def sato_dose_mean_z_n(model: StochasticMKM, ion: Ion) -> float:
 
 # All models share the paper's own HSG fit (Inaniwa & Kanematsu 2018 table 1):
 # alpha0 = 0.174 /Gy, beta0 = 0.0568 /Gy^2, r_d = 0.28 um, R_n = 8.1 um, z0 = 66 Gy.
-TAYLOR = StochasticMKM.hsg_inaniwa2018()
-NUMERICAL = StochasticMKM.hsg_inaniwa2018(nucleus_treatment="numerical")
+TAYLOR = StochasticMKM.hsg_inaniwa2018(stopping_power=STOPPING)
+NUMERICAL = StochasticMKM.hsg_inaniwa2018(nucleus_treatment="numerical", stopping_power=STOPPING)
 R_D, R_N = TAYLOR.domain_radius_um, TAYLOR.nucleus_radius_um
 
 fig, axes = plt.subplots(2, 3, figsize=(16.5, 9.5))
@@ -236,12 +239,14 @@ ax.grid(alpha=0.3)
 
 # %%
 try:
-    StochasticMKM.hsg_inaniwa2018(domain_treatment="sato_moments").alpha_beta(carbon(10.0))
+    StochasticMKM.hsg_inaniwa2018(
+        domain_treatment="sato_moments", stopping_power=STOPPING
+    ).alpha_beta(carbon(10.0))
 except ValueError as exc:
     print(f"as designed: {exc}")
 
 # %%
-DOM_KWARGS = {"engine": engine(R_D), "nucleus_engine": engine(R_N)}
+DOM_KWARGS = {"engine": engine(R_D), "nucleus_engine": engine(R_N), "stopping_power": STOPPING}
 DOM_INANIWA = StochasticMKM.hsg_inaniwa2018(**DOM_KWARGS)
 DOM_SATO = StochasticMKM.hsg_inaniwa2018(domain_treatment="sato_moments", **DOM_KWARGS)
 
@@ -290,7 +295,7 @@ ax = axes[1, 1]
 ROUTE_ENERGIES = pick(
     [1.0, 2.0, 3.0, 5.0, 10.0, 20.0, 30.0, 60.0, 100.0, 200.0, 400.0], QUICK_ENERGIES
 )
-IMPACT_SPHERE = StochasticMKM.hsg_inaniwa2018(site_geometry="sphere")
+IMPACT_SPHERE = StochasticMKM.hsg_inaniwa2018(site_geometry="sphere", stopping_power=STOPPING)
 lets, z_disk, z_sphere, z_engine, z_fermi = [], [], [], [], []
 for e in ROUTE_ENERGIES:
     ion = carbon(e)

@@ -340,7 +340,11 @@ _SP = SimpleBetheStoppingPower()
 
 
 def _carbon_for_let(let_keV_um: float) -> Ion:
-    """Carbon-12 whose water LET equals ``let_keV_um``."""
+    """Carbon-12 whose water LET equals ``let_keV_um`` on ``_SP``.
+
+    Every model scored at such an ion is built on ``_SP`` too: one stopping power
+    per model run.
+    """
     energy = float(brentq(lambda e: _SP.let_keV_um(Ion(6, 12, e)) - let_keV_um, 1.6, 600.0))
     return Ion(6, 12, energy)
 
@@ -419,8 +423,8 @@ def test_lem4_beta_model_local_dose_routes_and_leaves_alpha_alone(
     """
     ion = _carbon_for_let(120.0)
     monkeypatch.setattr(LEM4, "local_dose_beta", lambda self, i: 0.0321)
-    lem_ld = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="local_dose")
-    lem_sm = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="slope_matching")
+    lem_ld = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="local_dose", stopping_power=_SP)
+    lem_sm = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="slope_matching", stopping_power=_SP)
     lq = lem_ld.alpha_beta(ion)
     assert lq.beta == pytest.approx(0.0321)
     assert lq.alpha == pytest.approx(lem_sm.alpha_beta(ion).alpha)
@@ -433,7 +437,7 @@ def test_local_dose_mean_local_dose_equals_the_macroscopic_dose() -> None:
     is the end-to-end statement that box-averaging conserved the dose-area. If it
     drifts, every ``beta`` is scaled by the same factor.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)
     sizes, weights, i_track = lem._local_dose_jumps(_carbon_for_let(55.0))
     assert float(np.sum(weights * sizes)) == pytest.approx(i_track, rel=1e-12)
     # ... and I_track from the averaged profile matches the radial dose-area.
@@ -449,7 +453,7 @@ def test_local_dose_recovers_the_photon_response_at_low_let() -> None:
     The photon limit is *derived* here rather than calibrated: dense tracks make
     the compound-Poisson jumps many and small, so ``f_D -> delta(d - D)``.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)
     doses = np.array([0.5, 1.0, 2.0, 3.0])
     n_ion = lem.local_dose_lethal_events(_carbon_for_let(10.0), doses)
     expected = FIG4.alpha_x * doses + FIG4.beta_x * doses * doses
@@ -469,7 +473,7 @@ def test_local_dose_beta_rises_above_beta_x_then_collapses() -> None:
     and the per-subvolume ``"photon_effect"`` kernel cannot exceed ``beta_x`` at
     all (see the theorem test below).
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)
     b10, b25, b70, b130 = (
         lem.local_dose_beta(_carbon_for_let(let)) for let in (10.0, 25.0, 70.0, 130.0)
     )
@@ -490,8 +494,8 @@ def test_local_dose_overkill_keeps_beta_x_and_rolls_off_faster() -> None:
     *below* the mean-effect curve at mid LET (moving toward the paper's faster
     roll-off). Deep overkill is covered by the clamp test below.
     """
-    mean = LEM4(photon=FIG4, cell=FIG4_CELL)
-    ovk = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_overkill=True)
+    mean = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)
+    ovk = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_overkill=True, stopping_power=_SP)
     assert ovk.local_dose_beta(_carbon_for_let(10.0)) == pytest.approx(FIG4.beta_x, rel=0.05)
     # mid-LET: overkill rolls off faster (below the mean-effect value)
     assert ovk.local_dose_beta(_carbon_for_let(55.0)) < mean.local_dose_beta(_carbon_for_let(55.0))
@@ -511,14 +515,14 @@ def test_local_dose_beta_clamps_deep_overkill_to_zero_and_says_so(overkill: bool
     "local_dose").alpha_beta()`` would raise for carbon above ~150 keV/um on the
     paper's own V79 cell. A floor is not a value, hence the warning.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_overkill=overkill)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_overkill=overkill, stopping_power=_SP)
     with pytest.warns(UserWarning, match="clamped to 0"):
         assert lem.local_dose_beta(_carbon_for_let(200.0)) == 0.0
 
 
 def test_local_dose_alpha_beta_survives_deep_overkill() -> None:
     """The regression itself: the public entry point must not raise past ~150 keV/um."""
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="local_dose")
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="local_dose", stopping_power=_SP)
     with pytest.warns(UserWarning, match="clamped to 0"):
         lq = lem.alpha_beta(_carbon_for_let(200.0))
     assert lq.beta == 0.0
@@ -532,8 +536,14 @@ def test_local_dose_overkill_routes_through_alpha_beta(monkeypatch: pytest.Monke
     monkeypatch.setattr(
         LEM4, "local_dose_beta", lambda self, i: 0.0 if self.local_dose_overkill else 0.9
     )
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="local_dose", local_dose_overkill=True)
-    ref = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="slope_matching")
+    lem = LEM4(
+        photon=FIG4,
+        cell=FIG4_CELL,
+        beta_model="local_dose",
+        local_dose_overkill=True,
+        stopping_power=_SP,
+    )
+    ref = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="slope_matching", stopping_power=_SP)
     lq = lem.alpha_beta(ion)
     assert lq.beta == 0.0
     assert lq.alpha == pytest.approx(ref.alpha_beta(ion).alpha)
@@ -552,11 +562,15 @@ def test_local_dose_photon_effect_kernel_cannot_exceed_beta_x() -> None:
     ``eta``-enhanced dose rather than the physical one.
     """
     unreachable_dt = PhotonParameters(alpha_x=0.25, beta_x=0.05, D_t=1.0e6)
-    lem = LEM4(photon=unreachable_dt, cell=FIG4_CELL, local_dose_kernel="photon_effect")
+    lem = LEM4(
+        photon=unreachable_dt, cell=FIG4_CELL, local_dose_kernel="photon_effect", stopping_power=_SP
+    )
     for let in (10.0, 55.0, 100.0):
         beta = lem.local_dose_beta(_carbon_for_let(let))
         assert beta == pytest.approx(FIG4.beta_x, rel=1e-3), (let, beta)
-    saturating = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_kernel="photon_effect")
+    saturating = LEM4(
+        photon=FIG4, cell=FIG4_CELL, local_dose_kernel="photon_effect", stopping_power=_SP
+    )
     assert saturating.local_dose_beta(_carbon_for_let(25.0)) < FIG4.beta_x
 
 
@@ -574,11 +588,13 @@ def test_local_dose_globle_kernel_stays_at_beta_x_at_every_let() -> None:
     LET; with the dose-area-conserving subvolume average the flatness is
     unambiguous. This test exists so that artifact cannot quietly return.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_kernel="globle")
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_kernel="globle", stopping_power=_SP)
     betas = [lem.local_dose_beta(_carbon_for_let(let)) for let in (10.0, 55.0, 100.0)]
     assert all(b == pytest.approx(FIG4.beta_x, rel=0.35) for b in betas), betas
     # The photon-effect kernel, on the same tracks, does fall.
-    photon_kernel = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_kernel="photon_effect")
+    photon_kernel = LEM4(
+        photon=FIG4, cell=FIG4_CELL, local_dose_kernel="photon_effect", stopping_power=_SP
+    )
     assert photon_kernel.local_dose_beta(_carbon_for_let(100.0)) < 0.6 * betas[-1]
 
 
@@ -591,7 +607,7 @@ def test_local_dose_monte_carlo_reproduces_the_convolution() -> None:
     must agree on the mean effect (the MC is additionally truncated at
     ``R_eff + r_max`` and carries realisation noise, hence the loose tolerance).
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_kernel="photon_effect")
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_kernel="photon_effect", stopping_power=_SP)
     ion = _carbon_for_let(70.0)
     mc = lem.local_dose_mc_beta(ion, n_realizations=600, seed=3)
     assert mc == pytest.approx(lem.local_dose_beta(ion), rel=0.25), mc
@@ -612,7 +628,7 @@ def test_overkill_correction_is_small_on_the_photon_effect_kernel_only() -> None
     a pointwise function of the local dose the correction is almost entirely
     linear and barely touches the quadratic coefficient.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_kernel="photon_effect")
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_kernel="photon_effect", stopping_power=_SP)
     ion = _carbon_for_let(85.0)
     plain = lem.local_dose_mc_beta(ion, n_realizations=600, seed=5)
     overkill = lem.local_dose_mc_beta(ion, n_realizations=600, seed=5, overkill=True)
@@ -647,8 +663,8 @@ def test_b2_overcorrects_against_the_exact_stochastic_survival() -> None:
     Uses 6 seeds here to stay affordable; the assertion is the sign of the
     inequality, which sits ~5 sigma clear at that count.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL)  # cluster_index kernel
-    b2 = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_overkill=True)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)  # cluster_index kernel
+    b2 = LEM4(photon=FIG4, cell=FIG4_CELL, local_dose_overkill=True, stopping_power=_SP)
     ion = _carbon_for_let(55.0)
     drop_b2 = lem.local_dose_beta(ion) - b2.local_dose_beta(ion)
 
@@ -676,7 +692,9 @@ def test_cluster_index_monte_carlo_reproduces_the_convolutions_effect_curve() ->
     and it is the
     quantity the scorer is actually responsible for.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL)  # cluster_index is the default kernel
+    lem = LEM4(
+        photon=FIG4, cell=FIG4_CELL, stopping_power=_SP
+    )  # cluster_index is the default kernel
     ion = _carbon_for_let(100.0)
     doses = lem.fit_doses_Gy()
     exact = lem.local_dose_lethal_events(ion, doses)
@@ -737,7 +755,7 @@ def test_golden_lem4_local_dose_reproduces_friedrich2012_fig4_full_simulation() 
     it. Reproducing the roll-off needs a discrete damage pattern. Documented in
     docs/references/LEM_IV_Friedrich2012.md; not tolerance-fitted away.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)
     beta_curve = f12.get_curve("fig4_hypothetical_vs_let", series="full_simulation", variant="beta")
     alpha_curve = f12.get_curve(
         "fig4_hypothetical_vs_let", series="full_simulation", variant="alpha"
@@ -906,7 +924,7 @@ def test_the_beta_excess_is_not_an_alpha_conditioning_artifact() -> None:
     """
     ax, ay = _fig4_curve("alpha")
     bx, by = _fig4_curve("beta")
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)
     doses = lem.fit_doses_Gy()
 
     free_ratio, pinned_ratio = [], []
@@ -971,7 +989,7 @@ def test_the_beta_excess_magnitude_depends_on_the_fit_window() -> None:
         "high": np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
     }
     all_doses = np.array(sorted({float(d) for w in windows.values() for d in w}))
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)
     bx, by = _fig4_curve("beta")
 
     def fits(let: float) -> dict[str, float]:
@@ -1036,7 +1054,7 @@ def test_the_beta_rolloff_tracks_the_paper_and_costs_under_1_percent_of_rbe10() 
     warning (~150 keV/um) must not be read as marking it.
     """
     bx, by = _fig4_curve("beta")
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)
     doses = lem.fit_doses_Gy()
 
     lets = np.arange(15.0, 66.0, 2.5)
@@ -1242,17 +1260,17 @@ def test_impact_cut_is_floored_by_a_domain_fraction_not_only_by_r_eff() -> None:
 # ---- the survival-bounded fit window (Fig. 4's "S>0.01" legend) --------
 def test_fit_survival_bound_is_off_by_default_and_validated() -> None:
     """The survival-bounded window is opt-in, and the bound is a survival level."""
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)
     assert lem.fit_survival_bound is None
     # ...and with it unset the ``ion`` argument changes nothing.
     assert np.array_equal(lem.fit_doses_Gy(), lem.fit_doses_Gy(ion=_carbon_for_let(50.0)))
     with pytest.raises(ValueError, match="survival level in"):
-        LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=1.0)
+        LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=1.0, stopping_power=_SP)
     with pytest.raises(ValueError, match="survival level in"):
-        LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=0.0)
+        LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=0.0, stopping_power=_SP)
     # A bounded model with no ion falls back to the fixed grid rather than raising:
     # callers that legitimately have no ion (a photon-side grid) keep working.
-    bounded = LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=0.01)
+    bounded = LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=0.01, stopping_power=_SP)
     assert np.array_equal(bounded.fit_doses_Gy(), lem.fit_doses_Gy())
 
 
@@ -1263,7 +1281,7 @@ def test_survival_bounded_ceiling_reads_the_simulated_response_not_the_fit() -> 
     would depend on the fit it bounds. Verified by evaluating the *simulated*
     effect at the returned dose and checking it is exactly ``-ln 0.01``.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=0.01)
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=0.01, stopping_power=_SP)
     ion = _carbon_for_let(50.0)
     ceiling = lem.survival_bounded_ceiling_Gy(ion)
     effect = float(lem.local_dose_lethal_events(ion, np.array([ceiling]))[0])
@@ -1284,8 +1302,8 @@ def test_survival_bounded_window_only_moves_the_ceiling() -> None:
     rather than of node distributions -- the fractions are re-mapped onto
     ``[lo, ceiling]`` at their own log positions, and the lower bound never moves.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=0.01)
-    fixed = LEM4(photon=FIG4, cell=FIG4_CELL).fit_doses_Gy()
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=0.01, stopping_power=_SP)
+    fixed = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP).fit_doses_Gy()
     ion = _carbon_for_let(50.0)
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(LEM4, "survival_bounded_ceiling_Gy", lambda self, i, s=None: float(fixed[-1]))
@@ -1339,8 +1357,8 @@ def test_the_paper_s_beta_needs_a_fixed_dose_ceiling_not_a_survival_bounded_one(
     See ``docs/references/LEM_IV_OPEN_CHOICES.md`` entry 1.2.
     """
     bx, by = _fig4_curve("beta")
-    fixed = LEM4(photon=FIG4, cell=FIG4_CELL)
-    bounded = LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=0.01)
+    fixed = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP)
+    bounded = LEM4(photon=FIG4, cell=FIG4_CELL, fit_survival_bound=0.01, stopping_power=_SP)
 
     ratios: dict[float, tuple[float, float, float]] = {}
     for let in (30.0, 40.0, 50.0, 55.0):
@@ -1390,8 +1408,9 @@ def test_the_paper_s_beta_needs_a_fixed_dose_ceiling_not_a_survival_bounded_one(
 
 
 def _hypothetical(**kw: object) -> LEM4:
+    """The Fig. 4 "hypothetical" cell on ``_SP``, the stopping power `_carbon_for_let` uses."""
     inputs = f12.FIGURE_INPUTS["fig4_hypothetical"]
-    return LEM4(photon=inputs.photon(), cell=inputs.cell_target(), **kw)  # type: ignore[arg-type]
+    return LEM4(photon=inputs.photon(), cell=inputs.cell_target(), stopping_power=_SP, **kw)  # type: ignore[arg-type]
 
 
 def test_local_dose_alpha_beta_is_the_reach_in_fit_bit_for_bit() -> None:

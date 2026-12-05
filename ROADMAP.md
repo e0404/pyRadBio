@@ -163,10 +163,13 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
 
 ## Validation and reconstruction
 
-- **One stopping power per model run.** Several MKM-family validation scripts
-  and goldens invert LET on one stopping power and run the model on another;
-  audit the `@slow` tests for the same defect (e.g.
-  `tests/models/lem/test_lem4_localdose.py`).
+- **`Z_D_BIAS` across stopping powers.** `benchmark.inaniwa2018.Z_D_BIAS = 1.07`
+  was measured with `SimpleBetheStoppingPower` on the SMK (0.965 median, i.e.
+  ~1.036, on the library default), but `validation/osmk_inaniwa2021.py` applies it
+  to OSMK models on the default. Decide whether the diagnostic re-measures on the
+  default or the OSMK panel runs on SimpleBethe. (The LET inversions themselves
+  are one stopping power per run since the audit that added
+  `BiophysicalModel.let_keV_um`.)
 - **Regenerate the remaining LEM I Monte-Carlo checkpoints** in `validation/data/`:
   `mc_results.csv` (`alpha-beta`, ~2.3 h with numba) and `sk1996_mc_observables.csv`
   (`sk1996-final-slope`, cost not modelled, hours) keep data rows that predate the
