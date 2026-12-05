@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 - `benchmark.inaniwa2018.reconstruct_panel`, `benchmark.inaniwa2021.model_oer` and `oer_ratios` drop their `stopping_power` argument and invert each quoted LET on the model's own stopping power; `reconstruct_panel` refuses an SMK and an MK on two different stopping powers, and a call with neither model.
+- `sk1997_z_slope.csv` records the stopping power of every row in a new `stopping_power` column, `scripts/lem1_mc_reference.py z-slope` gains `--stopping-power` (default `ns1970`), and its fingerprint is taken at that stopping power; six of the eight points were regenerated on `ns1970`, proton 50 and 200 MeV/u keep their old rows marked `unrecorded`.
 
 ### Fixed
 - `validation/smk_inaniwa2018.py` (Figs. 2-3) and `validation/osmk_inaniwa2021.py` inverted LET on `SimpleBetheStoppingPower` and ran the models on the library default; Figs. 2-3 now run the models on SimpleBethe as their goldens do (HSG MK `D_10` ratio range 0.997-1.008 in `SMK_Inaniwa2018.md` corrected to 0.993-1.011), the OSMK script on the default as its goldens do.

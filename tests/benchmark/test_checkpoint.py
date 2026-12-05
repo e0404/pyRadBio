@@ -124,6 +124,7 @@ _ZSLOPE_FIELDNAMES = [
     "log_kill_err",
     "alpha_z",
     "beta_z",
+    "stopping_power",
 ]
 
 
@@ -264,7 +265,7 @@ def _our_mc_cache() -> Path:
 CSV_FILES = (
     ("mc_results.csv", "mc_batch_scholz1997", ("particle", "sampling", "stopping_power")),
     ("sk1996_mc_observables.csv", "mc_batch_scholz_kraft1996", ("particle", "stopping_power")),
-    ("sk1997_z_slope.csv", "mc_batch_scholz1997_zslope", ("particle",)),
+    ("sk1997_z_slope.csv", "mc_batch_scholz1997_zslope", ("particle", "stopping_power")),
 )
 
 
