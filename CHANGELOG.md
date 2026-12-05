@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+- `BiophysicalModel.let_keV_um(ion)`: the LET a model scores an ion with, from its own stopping power (the spectrum MKMs and Katz resolve their `stopping_power` field; the others reuse their mixed-field LET). A model is therefore a `StoppingPower`, so `energy_for_let_MeV_u(model, Z, A, let)` inverts a published LET on the same LET(E) the model runs on.
+
+### Changed
+- `benchmark.inaniwa2018.reconstruct_panel`, `benchmark.inaniwa2021.model_oer` and `oer_ratios` drop their `stopping_power` argument and invert each quoted LET on the model's own stopping power; `reconstruct_panel` refuses an SMK and an MK on two different stopping powers, and a call with neither model.
+
+### Fixed
+- `validation/smk_inaniwa2018.py` (Figs. 2-3) and `validation/osmk_inaniwa2021.py` inverted LET on `SimpleBetheStoppingPower` and ran the models on the library default; Figs. 2-3 now run the models on SimpleBethe as their goldens do (HSG MK `D_10` ratio range 0.997-1.008 in `SMK_Inaniwa2018.md` corrected to 0.993-1.011), the OSMK script on the default as its goldens do.
+- `benchmark.matsuya2025.microdosimetry_routes` builds all four IMK routes on the caller's `stopping_power` (the two impact-parameter routes ran on the library default while the LET inversion used the caller's), and the IMK goldens build their models on the SimpleBethe that places their ions; `z*_1D` vs the paper's anchors at LET 13/46/80/100 moves from -29.3/+15.2/+30.5/+6.0% to -29.9/+15.3/+31.2/+6.7% (disk) and -5.7/+39.2/+45.9/+13.4% to -6.4/+39.3/+46.6/+14.0% (sphere), exactly the values the goldens pin.
+- `validation/smk_model_paths.py` compared the impact-parameter route (library default) against `d(y)` engines on SimpleBethe, so its route difference mixed two LET(E) curves; every model now runs on the script's one stopping power. `examples/osmk_oxygen_effect.py` and `examples/smk_nucleus_stochastics.py` label their LET axes with the models' own LET instead of SimpleBethe's (carbon 30 MeV/u: 66.7 keV/um, was 66.8).
+- LEM IV tests (`test_lem4*.py`) inverted LET on SimpleBethe but scored most models on the library default (carbon LET off by -0.8% to +1.0%); the models now share the inversion's stopping power.
+
 ## [0.1.1] - 2026-11-09
 
 ### Added

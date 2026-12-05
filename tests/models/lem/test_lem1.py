@@ -29,12 +29,15 @@ CHO_1997_CELL = CellTarget(nucleus_radius_um=5.0, effective_size_factor=1.0)
 
 
 def _carbon_rbe_alpha_vs_let(lem: LEM1, energies_MeV_u: list[float]) -> list[tuple[float, float]]:
-    """Return (LET, RBE_alpha) for carbon-12 at the given energies, LET-sorted."""
-    sp = SimpleBetheStoppingPower()
+    """Return (LET, RBE_alpha) for carbon-12 at the given energies, LET-sorted.
+
+    The LET is the model's own (``lem.let_keV_um``), so the axis and the model share
+    one ``LET(E)``.
+    """
     out = []
     for energy in energies_MeV_u:
         ion = Ion(6, 12, energy)
-        let = sp.let_keV_um(ion)
+        let = lem.let_keV_um(ion)
         rbe_alpha = lem.alpha_beta(ion).alpha / lem.photon.alpha_x
         out.append((let, rbe_alpha))
     return sorted(out)

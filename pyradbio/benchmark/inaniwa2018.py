@@ -91,7 +91,7 @@ import numpy.typing as npt
 from pyradbio.core.elements import default_mass_number
 from pyradbio.core.radiation import Ion
 from pyradbio.models.mkm.spectrum_models import ModifiedMKM, StochasticMKM
-from pyradbio.track.stopping_power import StoppingPower, energy_for_let_MeV_u
+from pyradbio.track.stopping_power import energy_for_let_MeV_u
 
 INANIWA2018_DOI = "10.1088/1361-6560/aabede"
 _DATA_DIR = "data"
@@ -408,7 +408,6 @@ def reconstruct_panel(
     curve: SurvivalCurve,
     dose_Gy: npt.NDArray[np.float64],
     *,
-    stopping_power: StoppingPower,
     smk: StochasticMKM | None = None,
     mk: ModifiedMKM | None = None,
 ) -> PanelReconstruction:
@@ -416,21 +415,34 @@ def reconstruct_panel(
 
     Nothing is fitted. doi:10.1088/1361-6560/aabede sec 3.2: "we assumed a
     monoenergetic spectrum of 3He-, 12C- and 20Ne-ion beams with reported LETs",
-    so the panel's quoted LET is inverted with ``stopping_power``
-    ([`energy_for_let_MeV_u`][], default
-    high-energy root -- the physical one for the degraded beams of the experiments).
+    so the panel's quoted LET is inverted ([`energy_for_let_MeV_u`][], default
+    high-energy root -- the physical one for the degraded beams of the experiments)
+    on the **model's own** stopping power
+    ([`let_keV_um`][pyradbio.models.base.BiophysicalModel.let_keV_um]), so the
+    ion the model scores has exactly the quoted LET on the model's own ``LET(E)``.
 
     * SMK (``smk``): the three specific energies of that ion, then eqs. (15),
       (16), (24) via ``survival_from_specific_energies``.
     * MK (``mk``): ``alpha_beta_from_z_star_1D`` of its own ``z*_1D``, then the
       plain LQ ``exp(-(alpha D + beta D^2))``.
 
-    ``stopping_power`` drives only the LET inversion; each model scores its track
-    with its own stopping power, so pass models built with the same one when the
-    two must agree.
+    Raises
+    ------
+    ValueError
+        If neither model is given, or if both are and they score the ion on
+        different stopping powers (one panel, one ``LET(E)``).
     """
-    energy = energy_for_let_MeV_u(stopping_power, curve.Z, curve.A, curve.let_keV_um)
+    models = [m for m in (smk, mk) if m is not None]
+    if not models:
+        raise ValueError("reconstruct_panel needs smk and/or mk")
+    energy = energy_for_let_MeV_u(models[0], curve.Z, curve.A, curve.let_keV_um)
     ion = Ion(curve.Z, curve.A, energy)
+    if smk is not None and mk is not None and smk.let_keV_um(ion) != mk.let_keV_um(ion):
+        raise ValueError(
+            f"smk and mk score {ion} on different stopping powers "
+            f"({smk.let_keV_um(ion):.6g} vs {mk.let_keV_um(ion):.6g} keV/um); "
+            "build both on the same one"
+        )
     s_smk = None
     if smk is not None:
         z = smk.specific_energies(ion)

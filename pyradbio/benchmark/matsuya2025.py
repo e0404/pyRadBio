@@ -690,11 +690,12 @@ def microdosimetry_routes(
     table-1 domain radius: 0.84 um for HSG/SCC, 1.0 um for WI-38/DU145 (the
     script this came from used 0.84 um for every cell line).
 
-    ``stopping_power`` is required and drives the two ``d(y)`` engines only: the
-    caller chooses it. The impact-parameter routes keep the model's own default
-    stopping power, so passing anything other than
-    [`default_stopping_power`][pyradbio.track.stopping_power.default_stopping_power] mixes two
-    stopping powers across the four routes.
+    ``stopping_power`` is required -- the caller chooses it -- and every route runs on
+    it: it is each model's ``stopping_power`` (the impact-parameter profile and the
+    nucleus) and the two ``d(y)`` engines'. The routes therefore differ in their
+    microdosimetry only, and a LET inverted on any of them
+    ([`let_keV_um`][pyradbio.models.base.BiophysicalModel.let_keV_um]) places the same
+    ion for all four.
     """
     from pyradbio.micro.lineal_energy import AnalyticSpectrumEngine, SphericalSite
     from pyradbio.micro.sato import SatoLinealEnergyEngine
@@ -706,14 +707,17 @@ def microdosimetry_routes(
         raise KeyError(f"no Matsuya 2025 table-1 cell line {cell_line!r}") from None
     build = getattr(IMKModel, preset)
     sp = stopping_power
-    default = build()
+    default = build(stopping_power=sp)
     site = SphericalSite(diameter_um=2.0 * default.domain_radius_um)
     return {
         "impact/cyl": default,
-        "impact/sph": build(site_geometry="sphere"),
-        "sato-AMF": build(engine=SatoLinealEnergyEngine(site=site, stopping_power=sp)),
+        "impact/sph": build(stopping_power=sp, site_geometry="sphere"),
+        "sato-AMF": build(
+            stopping_power=sp, engine=SatoLinealEnergyEngine(site=site, stopping_power=sp)
+        ),
         "analytic": build(
-            engine=AnalyticSpectrumEngine(sp, site, restricted=True, include_delta_tail=True)
+            stopping_power=sp,
+            engine=AnalyticSpectrumEngine(sp, site, restricted=True, include_delta_tail=True),
         ),
     }
 

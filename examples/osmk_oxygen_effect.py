@@ -73,19 +73,20 @@ from pyradbio.core.oxygen import AEROBIC_PO2_MMHG
 from pyradbio.core.radiation import Ion
 from pyradbio.models.mkm.osmk import OSMK2021, OSMK2023
 from pyradbio.plotting import figures_dir, save_figure
-from pyradbio.track.stopping_power import SimpleBetheStoppingPower
 
 FIGURES = figures_dir(globals().get("__file__"))
 
 osmk21 = OSMK2021.hsg_inaniwa2021()  # table 1: r_d 0.23, z0 88.0, z_R 28.0, R_m 2.9
 osmk23 = OSMK2023.hsg_inaniwa2023()  # table 1: r_d 0.29, z0 60.0, Rmax 4.46
-sp = SimpleBetheStoppingPower()
+# LET labels come off the models' own stopping power (both run on the library
+# default), so the axis and the models share one LET(E).
+let_of = osmk21.let_keV_um
 
 # He / C / Ne spanning the 18.5-654 keV/um range the models were fitted to
 # (Furusawa et al. 2000, 2012), LET-ordered because panels 2 and 4 plot against LET.
 HE, C, NE = ((2, 4, (10.0, 3.0)), (6, 12, (60.0, 30.0, 12.0, 6.0)), (10, 20, (30.0, 10.0, 4.0)))
-LET_IONS = sorted((Ion(z, a, e) for z, a, es in (HE, C, NE) for e in es), key=sp.let_keV_um)
-LETS = np.array([sp.let_keV_um(i) for i in LET_IONS])
+LET_IONS = sorted((Ion(z, a, e) for z, a, es in (HE, C, NE) for e in es), key=let_of)
+LETS = np.array([let_of(i) for i in LET_IONS])
 SPECIES = np.array([i.Z for i in LET_IONS])
 # The anoxic OER of every ion, computed once: the table below prints it, panel 2 plots it.
 OER21 = np.array([osmk21.oer_at_survival(i, pO2_mmHg=0.0) for i in LET_IONS])
@@ -96,7 +97,7 @@ OER23 = np.array([osmk23.oer_at_survival(i, pO2_mmHg=0.0) for i in LET_IONS])
 
 # %%
 carbon = Ion(6, 12, 30.0)  # ~67 keV/um
-print(f"carbon {carbon.energy_MeV_u:g} MeV/u -> LET {sp.let_keV_um(carbon):.1f} keV/um\n")
+print(f"carbon {carbon.energy_MeV_u:g} MeV/u -> LET {let_of(carbon):.1f} keV/um\n")
 
 print("R(pO2) and the LQ pair, OSMK 2023 (HSG):")
 print(f"  {'pO2':>8} {'R':>7} {'alpha':>8} {'beta':>8} {'D_10':>7}")
@@ -145,7 +146,7 @@ ax.set(
     xlabel="dose [Gy]",
     ylabel="survival fraction",
     title=f"OSMK 2023, HSG, $^{{12}}$C {carbon.energy_MeV_u:g} MeV/u\n"
-    f"({sp.let_keV_um(carbon):.0f} keV/µm)",
+    f"({let_of(carbon):.0f} keV/µm)",
 )
 ax.legend(fontsize=8, title="pO$_2$", title_fontsize=8)
 
@@ -179,7 +180,7 @@ for ion, c in zip(
         po2_axis,
         [osmk23.oer_at_survival(ion, pO2_mmHg=p) for p in po2_axis],
         color=c,
-        label=f"Z={ion.Z}, {sp.let_keV_um(ion):.0f} keV/µm",
+        label=f"Z={ion.Z}, {let_of(ion):.0f} keV/µm",
     )
 ax.axvline(3.0, color="0.85", lw=0.8, ls=":")  # K = 3 mmHg
 ax.axhline(1.0, color="0.7", lw=0.8)

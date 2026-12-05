@@ -20,6 +20,7 @@ with LQ defaults that non-LQ models override:
 ``rbe_at_survival(field, S)``               iso-survival RBE, ``D_ref(S) / D(S)``
 ``rbe_at_dose(field, dose_Gy)``             iso-effect RBE at a given ion dose
 ``alpha_beta_table(ions, energies)``        an [`AlphaBetaTable`][]
+``let_keV_um(ion)``                         the LET the model scores ``ion`` with
 ==========================================  ========================================
 
 Model-specific axes -- SMK's nucleus stochastics, OSMK's ``pO2``, IMK's dose
@@ -231,6 +232,31 @@ class BiophysicalModel(ABC):
             f"{type(self).__name__} has no stopping power to convert fluence to "
             "dose; specify mixed-field components by dose_Gy instead of fluence."
         )
+
+    # ---- radiation quality ----------------------------------------------------
+    def let_keV_um(self, ion: Ion) -> float:
+        """LET [keV/um] of ``ion`` on the stopping power this model scores it with.
+
+        The model's own LET source, so a model is itself a
+        [`StoppingPower`][pyradbio.track.stopping_power.StoppingPower]: invert a
+        published LET for the energy to run it at with
+        ``energy_for_let_MeV_u(model, Z, A, let)``, and label an energy axis with
+        ``model.let_keV_um(ion)``. Doing either on a separately built stopping power
+        puts the axis and the model on two different ``LET(E)`` curves. The default
+        is the fluence-to-dose LET of mixed fields (`_dose_weight_stopping_power`);
+        a family with a stopping power that does not mix by fluence overrides this.
+
+        Raises
+        ------
+        NotImplementedError
+            If the model has no stopping power of its own.
+        """
+        try:
+            return self._dose_weight_stopping_power(ion)
+        except NotImplementedError:
+            raise NotImplementedError(
+                f"{type(self).__name__} has no stopping power of its own"
+            ) from None
 
     # ---- survival -------------------------------------------------------------
     @overload
