@@ -82,7 +82,7 @@ photon `0.189 / 0.013 / 20 Gy`.
 | `test_golden_lem4_reproduces_friedrich2012_fig4_approximation` | RMS `alpha_I` < 0.05 (0.025), `beta_I` < 0.01 (0.0034) | Fig. 4, p. 107 |
 | `test_golden_lem4_local_dose_reproduces_friedrich2012_fig4_full_simulation` | RMS `beta` < 0.010, `alpha` < 0.15; `beta(LET 10) = beta_x` +-5%; `max beta > beta_x`; last < 0.02 `beta_x` | Fig. 4 |
 | `test_golden_lem4_discrete_dsb_against_friedrich2012_fig4` | RMS `beta` < 0.008, `alpha` < 0.13; photon limit +-6% | Fig. 4 |
-| `test_golden_fig3_rbe10_matches_the_papers_own_single_particle_approximation` | relRMS `slope_matching` < 0.025 (1.98%); `local_dose` > 0.045 and > 2.5x it (**2.87%: fails since the lattice phase was marginalised, left failing; OC section 4**) | Fig. 3 |
+| `test_golden_fig3_rbe10_matches_the_papers_own_single_particle_approximation` | relRMS `slope_matching` < 0.025 (1.98%); `local_dose` above it (2.87%) and, over LET 27-72, above the line (+4.0%) and above `slope_matching` by > 4 points (5.6); re-baselined on the route difference when the lattice phase was marginalised (OC section 4) | Fig. 3 |
 | `test_golden_lem4_discrete_cluster_index_matches_pfuhl` | sampled `C_I` 12C 0.70-0.82, 20Ne 0.16-0.23 | Pfuhl Table 3 |
 | `test_golden_lem4_analytic_cluster_index_matches_pfuhl_without_sampling` | `xfail(strict=True)`, bounds 0.70-0.88 / 0.15-0.23 unchanged | Pfuhl Table 3 |
 | `test_golden_lem4_globle_v79_carbon_peak` | `5.5 < RBE_alpha,max < 7.5` (~7.1) | Elsasser 2010 Fig. 4a |

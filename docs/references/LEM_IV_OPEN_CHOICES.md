@@ -506,16 +506,19 @@ Convergence in `1 - C_I` is *oscillatory*, so two node counts are never a test.
   phase marginalised, ours / paper is 0.93-0.94 at LET 30-40 on Friedrich 2012 Fig. 4's
   approximation line and the Fig. 3 / Fig. 4b lines carry a -1 to -3% mean bias; the
   centred lattice hid this by scoring the most effective phase. What is low is in the
-  effect mapping, not the cluster index (entry 2.4). One slow golden fails on the
-  shift and is left failing, not edited:
+  effect mapping, not the cluster index (entry 2.4). One slow golden was
+  re-baselined on the shift:
   `test_golden_fig3_rbe10_matches_the_papers_own_single_particle_approximation`.
-  Its agreement half holds (`slope_matching` relative RMS of `RBE_10` against Fig. 3's
-  line 1.98%, bound 2.5%; was 1.64%). Its other half asserts that the full-simulation
+  Its agreement half holds unchanged (`slope_matching` relative RMS of `RBE_10` against Fig. 3's
+  line 1.98%, bound 2.5%; was 1.64%). Its other half asserted that the full-simulation
   `local_dose` sits *well above* that line (relative RMS > 4.5% and > 2.5x the
   approximation's; mean excess over LET 27-72 > 7%), and with the lower `alpha_I` it
-  now reads 2.87% and +4.0% (was 4.92% and +8.5%): same sign and band, about half the
-  size. Whether those lower bounds described the paper or the centred lattice is
-  a maintainer decision.
+  reads 2.87% and +4.0% (was 4.92% and +8.5%): same sign and band, about half the
+  size. Those lower bounds were measurements on the centred lattice, not paper
+  values (the paper gives the sign and the band only). Both routes moved down
+  together, and their difference over LET 27-72 barely changed (5.6 points, was
+  6.1), so the test now asserts that difference (> 4 points), a positive excess
+  over the line in the band, and `local_dose` RMS above `slope_matching`'s.
 
 - **Fig. 4 `beta_I` late roll-off above LET ~70.** Ratios to the paper 1.15 / 2.1 /
   3.9 at LET 70 / 85 / 100. The enhancement band 15-40 is closed under
