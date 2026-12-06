@@ -39,17 +39,20 @@
 # `r_max = 0.062 E^1.7`) the whole track is narrower than a giant loop. The mean
 # field averages over the loop lattice's phase, so the track still straddles a loop
 # boundary for part of the unit cell, `1 - C_I` stays resolved and the red curve
-# runs all the way down on `D_eq = C_g^-1(C_I)`; for carbon it falls below TRiP98
-# there. (On the earlier centred lattice, `lattice_registration="centred"`, `C_I`
+# runs all the way down on `D_eq = C_g^-1(C_I)`: for carbon it stays on the TRiP98
+# table through the overkill maximum and down to a few hundred keV/u, and falls
+# below it only at the lowest tabulated energies. (On the earlier centred lattice,
+# `lattice_registration="centred"`, `C_I`
 # saturates -- 1 - 9e-11 for carbon at 1 MeV/u -- and the curve overshoots sharply
 # instead; the 0.95 cap that used to hide this is deleted.) Part of the gap is an
 # **extraction mismatch**: TRiP's tables
 # are LQ fits to its full simulation (`-iter 50000`), where overkill makes `beta`
 # negative and lifts `alpha`. The blue curve
 # (`initial_slope_model="full_simulation"`) runs that protocol on our damage model;
-# on the centred lattice it cut the 0.1-1 MeV/u error roughly in half. **The error
-# figures quoted in this script's prose were measured on the centred lattice and
-# have not been re-scored since the phase was marginalised.** It is drawn only up to
+# on the centred lattice it cut the 0.1-1 MeV/u error roughly in half. **That
+# statement about the fitted route was measured on the centred lattice and has not
+# been re-scored since the phase was marginalised** (it needs the full-mode run).
+# It is drawn only up to
 # `FULLSIM_MAX_MEV_U` because its cost grows as `(R_eff + r_max)^2` and it buys
 # nothing at high energy. Below ~0.5 MeV/u the residual is bounded rather than
 # solved: carbon stops *inside* the 10 um nucleus there. Measurements:
