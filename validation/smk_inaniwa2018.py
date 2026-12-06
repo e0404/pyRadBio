@@ -40,9 +40,11 @@
 # (b)); and the domain/nucleus ratio falls from the geometric `(R_n/r_d)² = 837`
 # as δ-rays outgrow the 0.28 µm domain but not the 8.1 µm nucleus.
 #
-# The model scores its track with the library-default stopping power while the
-# Part 2 LET inversion uses `SimpleBetheStoppingPower`; that mixed state is kept
-# on purpose for now.
+# Part 1 runs on the library-default stopping power. Part 2 runs the SMK and MK
+# models on `SimpleBetheStoppingPower`, the stopping power its goldens
+# (`tests/benchmark/test_inaniwa2018.py`) and `docs/references/SMK_Inaniwa2018.md`
+# quote, and `reconstruct_panel` inverts each quoted LET on the model's own
+# stopping power: one `LET(E)` per model run.
 
 # %%
 import matplotlib.pyplot as plt
@@ -164,17 +166,20 @@ save_figure(fig, "smk_reconstruction.png", directory=FIGURES, dpi=150)
 # the Furusawa et al. 2000 **measurements** (dots), the paper's **modified SMK**
 # (solid) and its **MK** model (dashed). Nothing is fitted:
 # `reconstruct_panel` inverts the quoted LET for the monoenergetic energy the
-# paper assumed (high-energy root), scores the three specific energies and
-# evaluates eqs. (15), (16), (24) with the table-1 parameters.
+# paper assumed (high-energy root) on the models' own stopping power, scores the
+# three specific energies and evaluates eqs. (15), (16), (24) with the table-1
+# parameters.
 
 # %%
-CELLS = {cell: (smk(), mk()) for cell, (smk, mk) in CELL_MODELS.items()}
-DOSE = np.linspace(0.01, 12.0, 600)
 sp = SimpleBetheStoppingPower()
+CELLS = {
+    cell: (smk(stopping_power=sp), mk(stopping_power=sp)) for cell, (smk, mk) in CELL_MODELS.items()
+}
+DOSE = np.linspace(0.01, 12.0, 600)
 
 recon = {
     (cell_line, curve.panel): reconstruct_panel(
-        curve, DOSE, stopping_power=sp, smk=CELLS[cell_line][0], mk=CELLS[cell_line][1]
+        curve, DOSE, smk=CELLS[cell_line][0], mk=CELLS[cell_line][1]
     )
     for cell_line in CELLS
     for curve in survival_panels(cell_line)

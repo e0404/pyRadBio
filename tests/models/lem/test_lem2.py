@@ -52,12 +52,10 @@ def test_lem2_instantiates_with_default_components() -> None:
 
 
 def _rbe_alpha_curve(lem: LEM1 | LEM2, energies: list[float]) -> list[float]:
-    """LET-sorted RBE_alpha = alpha_ion/alpha_x for carbon-12 at ``energies``."""
-    from pyradbio.track.stopping_power import SimpleBetheStoppingPower
-
-    sp = SimpleBetheStoppingPower()
+    """RBE_alpha = alpha_ion/alpha_x for carbon-12 at ``energies``, sorted by the
+    model's own LET."""
     pairs = [
-        (sp.let_keV_um(Ion(6, 12, e)), lem.alpha_beta(Ion(6, 12, e)).alpha / lem.photon.alpha_x)
+        (lem.let_keV_um(Ion(6, 12, e)), lem.alpha_beta(Ion(6, 12, e)).alpha / lem.photon.alpha_x)
         for e in energies
     ]
     return [rbe for _, rbe in sorted(pairs)]

@@ -78,9 +78,15 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
   `MCFMKMModel` stays on the spherical `d(y)` route because its `c(y)` couples
   domain and nucleus per event. Moving it needs the Parisi 2022 text and a rule
   for pairing the two sites on a common impact-parameter grid.
-- **Mixed fields for the spectrum MKM models**: `_alpha_beta_field` raises
-  `NotImplementedError`; SOBP support (Hartzell 2025 Fig. 9 / eq. 5) also needs
-  the SOBP `d(y)`.
+- **SOBP validation of the spectrum MKM field route.** The models mix a
+  `RadiationField` (rules and citations: the MKM user guide), tested against
+  hand-written dose averages only. A paper-level check (Hartzell 2025 Table 1 /
+  Fig. 9, Inaniwa 2010 sec. 3.2, Inaniwa & Kanematsu 2018 fig. 5) needs the
+  particle spectra at depth, fragments included, which the repo does not have.
+- **Amorphous engine `y_D(E)` is stepped**: for carbon between 8 and 40 MeV/u the
+  default `AmorphousTrackEngine` (0.28 um domain) moves `y_D` in steps of several
+  percent between plateaus, so `MCFMKMModel` on a binned field converges only to
+  about 1%. Cause not investigated.
 - **Sato AMF coverage**: coefficients exist only for Z <= 10 and the Fig.-4 site
   size; add other ions and explicit site-size dependence (Hartzell 2025 Fig. 7),
   and guard the AMF interpolation artifact for ions heavier than Ne below
@@ -169,14 +175,20 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
 
 ## Validation and reconstruction
 
-- **One stopping power per model run.** Several MKM-family validation scripts
-  and goldens invert LET on one stopping power and run the model on another;
-  audit the `@slow` tests for the same defect (e.g.
-  `tests/models/lem/test_lem4_localdose.py`).
-- **Regenerate the LEM I Monte-Carlo checkpoints** in `validation/data/`: their
-  data rows predate the checkpoint fingerprint, and `sk1997_z_slope.csv` does
-  not record its stopping power (rerun `scripts/lem1_mc_reference.py z-slope` on
-  `ns1970` with a `stopping_power` column).
+- **`Z_D_BIAS` across stopping powers.** `benchmark.inaniwa2018.Z_D_BIAS = 1.07`
+  was measured with `SimpleBetheStoppingPower` on the SMK (0.965 median, i.e.
+  ~1.036, on the library default), but `validation/osmk_inaniwa2021.py` applies it
+  to OSMK models on the default. Decide whether the diagnostic re-measures on the
+  default or the OSMK panel runs on SimpleBethe. (The LET inversions themselves
+  are one stopping power per run since the audit that added
+  `BiophysicalModel.let_keV_um`.)
+- **Regenerate the remaining LEM I Monte-Carlo checkpoints** in `validation/data/`:
+  `mc_results.csv` (`alpha-beta`, ~2.3 h with numba) and `sk1996_mc_observables.csv`
+  (`sk1996-final-slope`, cost not modelled, hours) keep data rows that predate the
+  checkpoint fingerprint; and `sk1997_z_slope.csv` still has proton 50 and 200 MeV/u
+  rows without a recorded stopping power (hours each; rerun
+  `scripts/lem1_mc_reference.py z-slope --only proton:50 --seed 33` and
+  `--only proton:200 --seed 46`, then drop the `PREDATE` clause).
 - **Scholz & Kraft 1996 Fig. 4 at 16 and 20 MeV/u** lies beyond the NS1970
   grid (12 MeV/u); those points need another stopping-power source.
 - **Survival-code LEM II/III cross-check**: the paired Monte-Carlo points come

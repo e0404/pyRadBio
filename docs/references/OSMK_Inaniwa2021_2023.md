@@ -121,8 +121,9 @@ V79 / CHO (2021 sec 3.2).
   fragment tail, up to 4.2/4.4 %pt at the entrance (attributed to the refit).
   "The original OSMK model can still provide an accurate estimation."
 - Inherits every SMK limit, including the eq.-(24) truncation ceiling.
-- Out of scope: the treatment-planning halves (2021 eqs. 20-24 + the pancreatic
-  case; 2023 fig. 4 SOBP), which need beam transport and a TPS.
+- Out of scope: the treatment-planning halves (2021 eq. 20 + the pancreatic
+  case; 2023 fig. 4 SOBP), which need beam transport and a TPS. The mixing rule
+  of 2021 eqs. (21)-(24) is implemented (note 7) but not validated against them.
 
 ## Golden values for tests
 
@@ -255,3 +256,14 @@ Pinned in `tests/benchmark/test_inaniwa2021.py`.
    on `f_z0`.
 6. **`R` for OSMK 2021 uses the uncorrected `z_d,D`**; in 2023 `R` does not depend
    on `z` and is computed before the rescoring.
+7. **Mixed fields.** 2021 eqs. (21)-(24) dose-average `z_d,D`, `z*_d,D` and
+   `z_n,D` over the beamlets (as SMK 2018 eqs. 29-31) and feed eqs. (15)-(18)
+   with the values "of the field", so `R` is evaluated **once, at the field's
+   `z_d,D`**, not per component. That is the dose-averaged radiation quality the
+   2021 discussion names as its approximation; averaging per-ion `alpha'` instead
+   would be a different model (carbon 12 + 200 MeV/u at equal dose, HSG, 1 mmHg:
+   `alpha'` 0.752 vs 0.850 Gy^-1, +13%; at 160 mmHg +0.2%). The 2023 paper does
+   not reprint the beamlet sums: its `z'_d,D` and `z*'_d,D` are the dose averages
+   over the radiation's events at the hypoxic site, so `OSMK2023` dose-averages
+   the per-ion moments rescored at `(r_d', z_0')`; this reading is ours.
+   `pO2_mmHg` is a keyword on the field route as on the ion route.

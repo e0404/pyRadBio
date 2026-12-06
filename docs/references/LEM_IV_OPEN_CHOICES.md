@@ -454,6 +454,13 @@ mean relative bias; test bounds unchanged and in brackets):
 | Elsasser 2010 Fig. 4b helium `RBE_alpha` (< 0.25) | 0.185 / -0.5% | 0.185 / -0.5% | 0.224 / -3.4% |
 | Elsasser 2010 Fig. 4b helium `RBE_10` (< 0.22) | 0.140 / +1.7% | 0.140 / +1.7% | 0.128 / -0.1% |
 
+The table was measured with the models on the library default stopping power. The
+goldens now build them on the `SimpleBetheStoppingPower` that inverts their LET axis
+(one stopping power per model run); there the marginalised RMS reads 0.104 and 0.059
+(Fig. 3 `RBE_alpha`, `RBE_10`), 0.186 and 0.481 (Fig. 4a protons, helium), 0.137 and
+0.062 (Fig. 4b carbon), 0.208 and 0.136 (Fig. 4b helium). The Fig. 4 `alpha_I` /
+`beta_I` rows and the two centred columns were not re-measured in full.
+
 Every golden holds at its unchanged bound with no cap. This is not a uniform
 improvement and is not claimed as one: the proton and helium Fig. 4a lines and the
 Fig. 3 `RBE_alpha` line agree better, the carbon lines, Fig. 4b helium `RBE_alpha`

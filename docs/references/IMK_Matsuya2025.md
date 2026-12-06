@@ -160,8 +160,9 @@ beams (HSG's carbon is a 290 MeV/n SOBP whose fragments lower `y*` at matched
 LET), so `y*` is beam-specific; no microdosimetry route closes this.
 
 Our routes against the anchors at LET 13/46/80/100: impact/cylinder
-−30/+15/+31/+8%, impact/sphere −6/+39/+47/+15%, Sato-AMF +8/+40/+53/+22%,
-analytic +21/+56/+52/+15% (`validation/imk_matsuya2025.py`).
+−30/+15/+31/+7%, impact/sphere −6/+39/+47/+14%, Sato-AMF +8/+41/+53/+22%,
+analytic +20/+57/+52/+14% (`validation/imk_matsuya2025.py`; every route and the
+LET inversion on `SimpleBetheStoppingPower`).
 
 **The paper's route is `sato-AMF`:** the domain is a **sphere** (sec. 2.1) and
 `y*` comes from PHITS `[t-sed]` (sec. 3.1.1), which evaluates Sato's AMF
@@ -255,3 +256,10 @@ model mean, 95% CI and four measured points each; digitized in
   overrides the only place it enters). Constructors set the mMKM default; it is
   not a fitted quantity.
 - Implement `RBE_MN` as `alpha*/alpha_photon`, manifestly `h`-free.
+- **Mixed fields.** The 2025 paper prints no beam-mixing rule: its `y*` (eq. 2)
+  is a functional of the field's `d(y)`, scored by PHITS `[t-sed]` including
+  fragments. A `RadiationField` is therefore mixed on the dose-weighted `d(y)`,
+  i.e. on the dose-averaged `z*_1D` inherited from `ModifiedMKM` (the form
+  Inaniwa 2010 eq. 8 prints for the same `alpha`); `beta = F beta0` does not
+  depend on the field. Matsuya et al. 2020 (*Cells* 9:1117), cited for mixed
+  fields, has not been read for this.

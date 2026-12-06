@@ -28,7 +28,7 @@ top-level generator in this folder.
 | script | writes | cost | regenerate |
 |---|---|---|---|
 | `lem1_mc_reference.py alpha-beta` | `validation/data/mc_results.csv` (Scholz 1997 stochastic-LEM alpha/beta points) | ~1 h 50 min with numba; `--high-energy` adds hours | resumes point by point; `--only particle:E` recomputes points, `--fresh` the whole catalogue |
-| `lem1_mc_reference.py z-slope` | `validation/data/sk1997_z_slope.csv` (Scholz 1997 Fig. 4 specific-energy slope) | ~7 min with numba | as above |
+| `lem1_mc_reference.py z-slope` | `validation/data/sk1997_z_slope.csv` (Scholz 1997 Fig. 4 specific-energy slope) | ~5 min with numba for six of the eight points; proton 50 and 200 MeV/u take hours each | as above; `--seed` is the base seed, point `i` of the full catalogue uses `seed + 13 i` |
 | `lem1_mc_reference.py sk1996-final-slope` | `validation/data/sk1996_mc_observables.csv` (Scholz & Kraft 1996 final slope) | hours | as above |
 | `lem4_friedrich2012_mc.py` | `validation/data/lem4_friedrich2012_mc.csv` (Friedrich 2012 Fig. 4 LEM IV MC, one row per LET x seed) | ~1.6-2.2 h with numba; run detached | resumes; `--fresh` |
 | `lem_mc_vs_survival.py` | `validation/data/survival_our_mc.json` (our MC points for the Survival comparison) | overnight; needs Survival's SRIM tables (`PYRADBIO_SURVIVAL_SRC_DIR`) | resumes; `--fresh` |

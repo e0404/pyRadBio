@@ -53,7 +53,8 @@ V79_CELL = CellTarget(nucleus_radius_um=4.7)
 
 
 def _carbon_energy_for_let(let_keV_um: float) -> float:
-    """Carbon-12 energy [MeV/u] whose water LET equals ``let_keV_um``."""
+    """Carbon-12 energy [MeV/u] whose water LET equals ``let_keV_um`` on ``_SP`` (every
+    model scored at it is built on ``_SP`` too: one stopping power per model run)."""
     return energy_for_let_MeV_u(
         _SP, 6, 12, let_keV_um, branch="bracket", energy_bounds_MeV_u=(1.6, 600.0)
     )
@@ -143,7 +144,7 @@ def test_lem4_numba_engine_matches_numpy(registration: str) -> None:
 
     if not HAVE_NUMBA:
         pytest.skip("numba (fast extra) not installed")
-    kw = dict(photon=V79, cell=V79_CELL, lattice_registration=registration)
+    kw = dict(photon=V79, cell=V79_CELL, lattice_registration=registration, stopping_power=_SP)
     lnp = LEM4(**kw, engine="numpy")  # type: ignore[arg-type]
     lnb = LEM4(**kw, engine="numba")  # type: ignore[arg-type]
     assert lnp._use_numba() is False
@@ -486,7 +487,7 @@ def test_lem4_low_let_ion_is_marginally_more_effective_than_photons(effect_model
     single-particle default path has a documented low-LET dip below 1 and is intentionally
     excluded (see ``test_lem4_high_energy_rbe_alpha_near_one``).
     """
-    lem = LEM4(photon=V79, cell=V79_CELL, effect_model=effect_model)
+    lem = LEM4(photon=V79, cell=V79_CELL, effect_model=effect_model, stopping_power=_SP)
     for let in (10.0, 12.0, 15.0):
         rbe = lem.alpha_beta(Ion(6, 12, _carbon_energy_for_let(let))).alpha / V79.alpha_x
         assert 1.0 <= rbe < 1.4, f"{effect_model} RBE_alpha={rbe:.3f} at LET {let:.0f} keV/um"
@@ -519,8 +520,12 @@ def test_lem4_globle_n_loops_is_configurable() -> None:
     """
     hi_let = Ion(6, 12, _carbon_energy_for_let(200.0))
     lo_let = Ion(6, 12, 400.0)  # entrance channel, ~11 keV/um (few cDSB)
-    lem_2000 = LEM4(photon=V79, cell=V79_CELL, effect_model="globle", globle_n_loops=2000.0)
-    lem_3000 = LEM4(photon=V79, cell=V79_CELL, effect_model="globle", globle_n_loops=3000.0)
+    lem_2000 = LEM4(
+        photon=V79, cell=V79_CELL, effect_model="globle", globle_n_loops=2000.0, stopping_power=_SP
+    )
+    lem_3000 = LEM4(
+        photon=V79, cell=V79_CELL, effect_model="globle", globle_n_loops=3000.0, stopping_power=_SP
+    )
     hi_2000, hi_3000 = lem_2000.alpha_beta(hi_let).alpha, lem_3000.alpha_beta(hi_let).alpha
     lo_2000, lo_3000 = lem_2000.alpha_beta(lo_let).alpha, lem_3000.alpha_beta(lo_let).alpha
     # higher N_L -> larger clustered-DSB lethality -> higher high-LET RBE_alpha
@@ -549,7 +554,7 @@ def test_golden_lem4_globle_v79_carbon_peak() -> None:
     defer to; N_L=2000 is the better-grounded default (see ``GLOBLE_N_LOOPS`` in
     ``lem4.py``) and brings the peak to ~7.0 (+8%), within the golden bound below.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL, effect_model="globle")
+    lem = LEM4(photon=V79, cell=V79_CELL, effect_model="globle", stopping_power=_SP)
     _lets, rbe = _rbe_alpha_curve(lem, CARBON_IONS)
     i_peak = int(np.argmax(rbe))
     assert 0 < i_peak < len(rbe) - 1, "GLOBLE RBE_alpha maximum is not interior"
@@ -608,7 +613,7 @@ def test_single_traversal_is_a_cut_out_of_the_photon_pattern() -> None:
     fraction of the damaged loops that the photon-equivalent dose produces over
     the whole nucleus, so kappa = N_total,Ion / N_total,g(D_eq) < 1.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
     ion = Ion(6, 12, _carbon_energy_for_let(120.0))
     kappa = lem.scaling_factor(ion)
     assert 0.0 < kappa < 1.0
@@ -633,7 +638,7 @@ def test_golden_lem4_v79_carbon_rbe_alpha_shape() -> None:
     absolute peak (~5) close to the paper's ~6.5 (LEM IV itself under-predicts V79,
     Pfuhl 2022) -- see docs/references/LEM_IV_Friedrich2012.md.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
     lets, rbe = _rbe_alpha_curve(lem, CARBON_IONS)
 
     i_peak = int(np.argmax(rbe))
@@ -662,7 +667,7 @@ def test_golden_lem4_rbe10_below_rbe_alpha() -> None:
     shows); below ~30 keV/um the single-particle approximation dips RBE_alpha below
     1 (documented low-LET limitation), where the relation need not hold.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
     lets, rbe_alpha = _rbe_alpha_curve(lem, CARBON_IONS)
     rbe10 = [_rbe10(lem, ion) for ion in sorted(CARBON_IONS, key=_SP.let_keV_um)]
 
@@ -700,9 +705,9 @@ def test_golden_lem4_reproduces_friedrich2012_v79_carbon_figure3() -> None:
     # Fig. 3 runs into deep overkill (its lowest LET points are ~0.4 MeV/u carbon).
     # The default (lattice phase marginalised, no cluster-index cap) reproduces the
     # line there; the centred lattice needed the TRiP98-tuned 0.95 cap to do so
-    # (measured RMS against the model line, RBE_alpha / RBE_10: 0.114 / 0.059 here,
-    # 0.117 / 0.036 centred + cap, 0.223 / 0.135 centred uncapped).
-    lem = LEM4(photon=V79, cell=V79_CELL)
+    # (measured RMS against the model line, RBE_alpha / RBE_10: 0.104 / 0.059 here,
+    # 0.100 / 0.034 centred + cap, 0.226 / 0.138 centred uncapped).
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
 
     model_alpha = f12.get_curve("fig3_v79_rbe_vs_let", series="calc", variant="rbe_alpha")
     rms_model_alpha, n_model_alpha = _rms_alpha_vs_curve(lem, 6, 12, V79.alpha_x, model_alpha)
@@ -741,7 +746,7 @@ def test_golden_lem4_cluster_index_and_deq_rise_with_let() -> None:
     clusters more loops, so C_I rises with LET; since C_g(D) is monotone, the
     matched photon-equivalent dose D_eq rises with C_I as well.
     """
-    lem = LEM4(photon=V79, cell=V79_CELL)
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
     ions = sorted(CARBON_IONS, key=_SP.let_keV_um)
     c_i = [lem.cluster_index(ion) for ion in ions]
     d_eq = [lem.photon_equivalent_dose(c) for c in c_i]
@@ -853,8 +858,8 @@ def test_golden_lem4_reproduces_elsasser2010_v79_figure4a() -> None:
     photon = PhotonParameters(alpha_x=v79.alpha_x, beta_x=v79.beta_x, D_t=v79.D_t)
     cell = CellTarget(v79.nucleus_radius_um, effective_size_factor=v79.effective_size_factor)
     # The default configuration: lattice phase marginalised, no cluster-index cap
-    # (measured RMS against the model lines: protons 0.16, helium 0.48).
-    lem = LEM4(photon=photon, cell=cell)
+    # (measured RMS against the model lines: protons 0.19, helium 0.48).
+    lem = LEM4(photon=photon, cell=cell, stopping_power=_SP)
 
     def clip(curve: es10.Elsasser2010Curve, let_max: float) -> es10.Elsasser2010Curve:
         xy = [(x, y) for x, y in zip(curve.x, curve.y, strict=True) if x <= let_max]
@@ -875,7 +880,7 @@ def test_golden_lem4_reproduces_elsasser2010_v79_figure4a() -> None:
     )
     rms_p_data, n_p_data = _rms_alpha_vs_curve(lem, 1, 1, v79.alpha_x, proton_data)
     assert n_p_data >= 6, f"too few comparable proton data points ({n_p_data})"
-    # The bound is 0.65 (measured RMS 0.62); the proton points are digitized at the
+    # The bound is 0.65 (measured RMS 0.57); the proton points are digitized at the
     # drawn marker centres. The model-line comparisons are the ones that matter,
     # since a reconstruction is scored against model lines.
     assert rms_p_data < 0.65, (
@@ -916,14 +921,14 @@ def test_golden_lem4_reproduces_elsasser2010_hsg_figure4b(particle: str, z: int,
     photon = PhotonParameters(alpha_x=hsg.alpha_x, beta_x=hsg.beta_x, D_t=hsg.D_t)
     cell = CellTarget(hsg.nucleus_radius_um, effective_size_factor=hsg.effective_size_factor)
     # The default configuration: lattice phase marginalised, no cluster-index cap.
-    lem = LEM4(photon=photon, cell=cell)
+    lem = LEM4(photon=photon, cell=cell, stopping_power=_SP)
 
     alpha_model = es10.get_curve(
         "fig4b_hsg_rbe_vs_let", particle=particle, series="calc", variant="model_rbe_alpha"
     )
     rms_alpha, n_alpha = _rms_alpha_vs_curve(lem, z, a, hsg.alpha_x, alpha_model)
     assert n_alpha >= 120, f"too few comparable RBE_alpha points ({n_alpha})"
-    # Measured RMS is 0.14 (carbon) and 0.22 (helium); the bound is kept tight so
+    # Measured RMS is 0.14 (carbon) and 0.21 (helium); the bound is kept tight so
     # it protects. See the y-axis notes in the elsasser2010 module docstring.
     assert rms_alpha < 0.25, f"{particle} RBE_alpha RMS vs Fig. 4b model line = {rms_alpha:.3f}"
 
@@ -932,7 +937,7 @@ def test_golden_lem4_reproduces_elsasser2010_hsg_figure4b(particle: str, z: int,
     )
     rms_rbe10, n_rbe10 = _rms_rbe10_vs_curve(lem, z, a, hsg.alpha_x, hsg.beta_x, rbe10_model)
     assert n_rbe10 >= 120, f"too few comparable RBE_10 points ({n_rbe10})"
-    # Measured RMS is 0.06 (carbon) and 0.13 (helium).
+    # Measured RMS is 0.06 (carbon) and 0.14 (helium).
     assert rms_rbe10 < 0.22, f"{particle} RBE_10 RMS vs Fig. 4b model line = {rms_rbe10:.3f}"
 
     # Helium carries 13 RBE_alpha / 12 RBE_10 points, carbon 16 / 16 -- every

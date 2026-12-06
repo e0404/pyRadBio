@@ -220,8 +220,7 @@ class _Provenance:
     has (re)written every stored point owns the file outright, while a partial rerun
     (``--only``) leaves a *mixed* file whose older rows keep their earlier
     description. ``stopping_power`` is read off the rows where the file has that
-    column (``alpha-beta``, ``sk1996-final-slope``); ``z-slope`` has none
-    and records this run's text instead.
+    column (every subcommand); a file without one falls back to this run's text.
     """
 
     def __init__(self, checkpoint: CsvCheckpoint, run: str, stopping: str) -> None:
@@ -279,7 +278,7 @@ class _Provenance:
 def _same_let(recorded: Any, active: str | None) -> bool:
     """Whether a recorded fingerprint was computed at this run's stopping power.
 
-    A fingerprint without a ``stopping_power`` entry (``z-slope``) always applies.
+    A fingerprint without a ``stopping_power`` entry always applies.
     """
     names = {entry.get("stopping_power") for entry in recorded if isinstance(entry, dict)}
     names.discard(None)
@@ -455,14 +454,16 @@ def _filter_alpha_beta_rows(checkpoint: CsvCheckpoint, model: LEM1) -> None:
 
 def _z_slope(args: argparse.Namespace, out_dir: Path) -> int:
     points = _select(s97.Z_SLOPE_POINTS, args.only)
-    model = s97.cho_lem1(beta_model="scholz1997_montecarlo")
+    stopping = select_stopping_power(args.stopping_power)
+    model = s97.cho_lem1(stopping, beta_model="scholz1997_montecarlo")
     out_csv = out_dir / OUTPUT_FILES["z-slope"]
     if args.dry_run:
         print(
-            f"z-slope -> {out_csv}: {len(points)} points, LET=LEM1 default, "
+            f"z-slope -> {out_csv}: {len(points)} points, LET={_name(stopping)}, "
             f"engine={args.engine}, {s97.Z_SLOPE_N_POISSON_MEANS} means x "
             f"{s97.Z_SLOPE_REALIZATIONS_PER_MEAN} realizations, "
-            f"{s97.Z_SLOPE_N_FIELD_POINTS} field points; all 8 points ~7 min with numba"
+            f"{s97.Z_SLOPE_N_FIELD_POINTS} field points; six points ~5 min with numba; "
+            "proton 50 and 200 MeV/u take hours each (one run was stopped after 1.5 h)"
         )
         for particle, energy in points:
             z, a = s97.SPECIES[particle]
@@ -488,11 +489,11 @@ def _z_slope(args: argparse.Namespace, out_dir: Path) -> int:
         text_columns=s97.Z_SLOPE_TEXT_COLUMNS,
         one_row_per_point=False,
         fresh=args.fresh,
-        fingerprint=s97.z_slope_fingerprint,
-        active_stopping=None,
+        fingerprint=lambda: s97.z_slope_fingerprint(select_stopping_power(args.stopping_power)),
+        active_stopping=_name(stopping),
         header={
             "generator": f"{GENERATOR} z-slope",
-            "stopping_power": "LEM1 default (default_stopping_power())",
+            "stopping_power": _name(stopping),
             "last_run": f"engine={engine} seed={args.seed}",
         },
     )
@@ -695,6 +696,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     zs.add_argument(
         "--only", type=_points, default=None, help="comma list of particle:energy, e.g. carbon:8"
+    )
+    zs.add_argument(
+        "--stopping-power",
+        default="ns1970",
+        choices=["ns1970", "bethe"],
+        help="LET source (default: ns1970, matching the reconstruction); changing it "
+        "invalidates every stored row",
     )
     zs.add_argument("--seed", type=int, default=7, help="base RNG seed")
     zs.add_argument("--fresh", action="store_true", help="discard existing rows")
