@@ -321,8 +321,8 @@ models now expose `r_support_um = r_max + 8 sigma`.
 In no paper (all state the mapping unbounded); tuned on TRiP98 carbon (OC 1.1). Its
 rationale is false: `d log D_eq / d log(1 - C_I)` is 0.27 at the cap and 0.03 deep in
 overkill; `D_eq` is 453 Gy at 0.95 and 2991 Gy at the float64 limit (`C_g` = 1.0 at 3173 Gy). `_CLUSTER_INDEX_MAX = 1 - 1e-15` is the derived
-guard; `legacy_trip98_cluster_index_cap` restores 0.95 and nothing uses it any more
-(the phase average of OC 3.1 removed what it hid). The cap had also masked a quadrature
+guard; the cap itself (`legacy_trip98_cluster_index_cap`) is deleted, since
+the phase average of OC 3.1 removed what it hid. The cap had also masked a quadrature
 artefact: the penumbra area as (radial integral) - (fine-grid sum) *was* the whole
 sub-MeV `1 - C_I`; `_outside_square_fraction` now integrates the complement
 (`(4/pi) acos(s/r)` for `s < r < s sqrt 2`). Fitting in one loop does not empty the

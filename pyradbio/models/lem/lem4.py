@@ -280,14 +280,6 @@ _LOG_MAX_FLOAT: float = 700.0
 # must apply it -- use ``_cluster_index_bounds``.
 _CLUSTER_INDEX_MAX: float = 1.0 - 1.0e-15
 
-# The legacy cap, opt-in via ``LEM4(legacy_trip98_cluster_index_cap=...)``. Not derived:
-# a free parameter tuned on the TRiP98 carbon curves (the inversion is not
-# ill-conditioned near C_I -> 1). It masked the lattice-registration bump of the centred
-# mean field; nothing needs it now that the lattice phase is marginalised. Kept, with
-# ``lattice_registration="centred"``, only to reproduce earlier numbers. See
-# LEM_IV_OPEN_CHOICES.md entry 1.1.
-_CLUSTER_INDEX_TRIP98_LEGACY: float = 0.95
-
 # Intertrack-cDSB Monte-Carlo defaults (``beta_model="intertrack_mc"``). ``beta`` is a
 # small curvature on a dominant linear term, so it needs many realisations and an
 # adaptive per-LET dose grid that stays in the LQ region.
@@ -647,8 +639,7 @@ class LEM4(LEMBase):
       ``effect_model`` ([`intertrack_mc_survival`][]).
     - ``lattice_registration``: ``"marginalised"`` (default) averages the mean-field
       loop counts over the giant-loop lattice phase; ``"centred"`` is the earlier
-      single lattice, kept with ``legacy_trip98_cluster_index_cap`` (the 0.95 cap that
-      hid its artefact) only so earlier numbers stay reproducible.
+      single lattice (track on a subvolume centre), kept to show its artefact.
 
     Model choices without a paper basis: docs/references/LEM_IV_OPEN_CHOICES.md.
     """
@@ -675,7 +666,6 @@ class LEM4(LEMBase):
     lattice_registration: LEM4LatticeRegistration = "marginalised"
     cluster_index_mc_realisations: int = _DISCRETE_MC_REALISATIONS
     cluster_index_mc_seed: int = _DISCRETE_MC_SEED
-    legacy_trip98_cluster_index_cap: float | None = None
     local_dose_overkill: bool = False
     local_dose_mc_impact_cut: float | Literal["auto"] | None = None
     fit_survival_bound: float | None = None
@@ -709,13 +699,6 @@ class LEM4(LEMBase):
             raise ValueError(
                 "cluster_index_mc_realisations must be >= 1, got "
                 f"{self.cluster_index_mc_realisations!r}"
-            )
-        if self.legacy_trip98_cluster_index_cap is not None and not (
-            0.0 < self.legacy_trip98_cluster_index_cap < 1.0
-        ):
-            raise ValueError(
-                "legacy_trip98_cluster_index_cap must be in (0, 1) or None, got "
-                f"{self.legacy_trip98_cluster_index_cap!r}"
             )
         if self.discrete_survival == "stochastic" and self.discrete_convention == "mean_counts":
             raise ValueError(
@@ -1402,12 +1385,10 @@ class LEM4(LEMBase):
         2.206 MeV/u and ``1 - C_I`` underflows there; the loop's Poisson mean is
         matched directly instead (the same equation, free of the cancellation).
 
-        Setting [`legacy_trip98_cluster_index_cap`][] forces the ``C_I`` route
-        everywhere and clips the index at that cap. ``pattern`` passes an
-        already-computed `_damage_pattern` result so it is not scored twice.
+        ``pattern`` passes an already-computed `_damage_pattern` result so it is not
+        scored twice.
         """
-        cap = self.legacy_trip98_cluster_index_cap
-        if cap is None and self._pattern_is_one_poisson_loop(ion):
+        if self._pattern_is_one_poisson_loop(ion):
             return self.photon_equivalent_dose_from_dsb_mean(self.single_loop_dsb_mean(ion))
         n_dmg, n_cdsb, _ = pattern if pattern is not None else self._damage_pattern(ion)
         return self.photon_equivalent_dose(
@@ -1435,13 +1416,10 @@ class LEM4(LEMBase):
     def _mean_field_cluster_index_for_inversion(self, ion: Ion, c_i: float) -> float:
         """``C_I`` for the ``D_eq`` inversion, or raise if the mean field has degenerated.
 
-        Raises ``ValueError`` rather than clipping: any clip value (such as 0.95) is a
-        free parameter that would fabricate the magnitude. Set
-        [`legacy_trip98_cluster_index_cap`][] to restore the capped behaviour.
+        Raises ``ValueError`` rather than clipping: any clip value (such as the 0.95
+        cap earlier versions carried) is a free parameter that would fabricate the
+        magnitude.
         """
-        cap = self.legacy_trip98_cluster_index_cap
-        if cap is not None:
-            return min(c_i, cap)
         # Reached only for a multi-loop pattern (`mean_field_deq` matches ``m``
         # otherwise), where `mean_field_pattern_is_degenerate` is this very
         # comparison; asking it would score the pattern a second time.

@@ -154,7 +154,6 @@ def test_table_records_the_resolved_model_config(tmp_path) -> None:  # type: ign
     assert config["cluster_index_model"] == "mean_field"
     assert config["beta_model"] == "slope_matching"
     assert config["lattice_registration"] == "marginalised"
-    assert config["legacy_trip98_cluster_index_cap"] is None
     photon = config["photon"]
     assert isinstance(photon, dict)
     assert photon["alpha_x"] == 0.1 and photon["D_t"] == 30.0
@@ -168,8 +167,6 @@ def test_table_behaviour_flags_reach_the_model(tmp_path) -> None:  # type: ignor
                 out,
                 "--lattice-registration",
                 "centred",
-                "--cluster-index-cap",
-                "0.95",
                 "--survival-convention",
                 "mean_effect",
                 "--beta-model",
@@ -183,7 +180,6 @@ def test_table_behaviour_flags_reach_the_model(tmp_path) -> None:  # type: ignor
     config = io.read_csv(out).metadata["model_config"]
     assert isinstance(config, dict)
     assert config["lattice_registration"] == "centred"
-    assert config["legacy_trip98_cluster_index_cap"] == 0.95
     assert config["survival_convention"] == "mean_effect"
     assert config["beta_model"] == "rapid_lem"
     cell = config["cell"]
@@ -335,7 +331,6 @@ def _mkm_args(out, *extra: str) -> list[str]:
         ("--survival-convention", "mean_effect"),
         ("--cluster-index-model", "mean_field"),
         ("--lattice-registration", "centred"),
-        ("--cluster-index-cap", "0.95"),
         ("--local-dose-overkill",),
         ("--engine", "numpy"),
         ("--alpha-x", "0.1"),

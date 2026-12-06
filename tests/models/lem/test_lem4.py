@@ -30,7 +30,6 @@ from pyradbio.core.photon import ClusterParameters, PhotonParameters
 from pyradbio.core.radiation import Ion, RadiationField, SpectrumComponent
 from pyradbio.models.lem import lem4 as lem4_module
 from pyradbio.models.lem.lem4 import (
-    _CLUSTER_INDEX_TRIP98_LEGACY,
     _CORE_HALF_SUBVOX,
     _DISCRETE_N_IMPACT,
     DSB_PER_GY_CELL,
@@ -179,27 +178,17 @@ def test_lem4_overkill_region_has_no_jumping() -> None:
     raw RBE_alpha jumps ~40% between adjacent energies. A radioresistant cell (small
     alpha_x) amplifies it most.
 
-    The default marginalises the lattice phase and needs no cap for this; the legacy
-    configuration (centred lattice + 0.95 cap) is checked alongside because it is kept
-    reachable. Smoothness is not by itself evidence of correctness.
+    The default marginalises the lattice phase and needs no cap for this (earlier
+    versions clipped ``C_I`` at 0.95 on the centred lattice instead). Smoothness is not
+    by itself evidence of correctness.
     """
     photon = PhotonParameters(alpha_x=0.02, beta_x=0.005, D_t=20.0)
     energies = np.geomspace(1.2, 12.0, 24)
-    legacy = LEM4(
-        photon=photon,
-        cell=CellTarget(5.0),
-        lattice_registration="centred",
-        legacy_trip98_cluster_index_cap=0.95,
-    )
-    for lem in (LEM4(photon=photon, cell=CellTarget(5.0)), legacy):
-        rbe = np.array(
-            [lem.alpha_beta(Ion(6, 12, float(e))).alpha / photon.alpha_x for e in energies]
-        )
-        rising = rbe[: int(np.argmax(rbe)) + 1]  # deep-overkill up to the interior peak
-        ratios = rising[1:] / rising[:-1]
-        assert ratios.min() > 0.95, (
-            f"overkill jumping: min rise ratio {ratios.min():.3f} in {rising}"
-        )
+    lem = LEM4(photon=photon, cell=CellTarget(5.0))
+    rbe = np.array([lem.alpha_beta(Ion(6, 12, float(e))).alpha / photon.alpha_x for e in energies])
+    rising = rbe[: int(np.argmax(rbe)) + 1]  # deep-overkill up to the interior peak
+    ratios = rising[1:] / rising[:-1]
+    assert ratios.min() > 0.95, f"overkill jumping: min rise ratio {ratios.min():.3f} in {rising}"
 
 
 # ---- giant-loop lattice registration of the mean field ------------------
@@ -380,7 +369,7 @@ def test_rbe_alpha_has_no_local_maximum_in_the_overkill_band() -> None:
 
 
 def test_default_needs_no_cluster_index_cap() -> None:
-    """The cap is off by default and the default never comes near it being needed.
+    """There is no cluster-index cap, and the default never comes near needing one.
 
     ``_mean_field_cluster_index_for_inversion`` raises rather than clips when
     ``1 - C_I`` is unresolvable. Marginalised, that does not happen for any tabulated
@@ -388,7 +377,7 @@ def test_default_needs_no_cluster_index_cap() -> None:
     orders above the float64 guard.
     """
     lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
-    assert lem.legacy_trip98_cluster_index_cap is None
+    assert not hasattr(lem, "legacy_trip98_cluster_index_cap")
     for ion in (Ion(6, 12, 0.126), Ion(10, 20, 0.2), Ion(18, 40, 0.5), Ion(1, 1, 0.126)):
         assert not lem.mean_field_pattern_is_degenerate(ion)
         assert 1.0 - lem.cluster_index(ion) > 1.0e-3
@@ -1132,20 +1121,15 @@ def test_rbe_alpha_is_smooth_through_the_sub_mev_band() -> None:
     minimum, so consecutive ratios stay near 1.
 
     The defect this test guards is in the radial scoring domain, upstream of the
-    lattice and shared by every configuration, so the default and the legacy
-    configuration (centred lattice + 0.95 cap) are both checked.
+    lattice and shared by every configuration.
     """
     energies = [0.126, 0.158, 0.2, 0.251, 0.316, 0.398, 0.501]
-    default = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
-    legacy = dataclasses.replace(
-        default, lattice_registration="centred", legacy_trip98_cluster_index_cap=0.95
+    lem = LEM4(photon=V79, cell=V79_CELL, stopping_power=_SP)
+    rbe = [lem.initial_slope(Ion(6, 12, e)) / V79.alpha_x for e in energies]
+    steps = [b / a for a, b in itertools.pairwise(rbe)]
+    assert max(steps) < 1.10 and min(steps) > 0.90, (
+        f"RBE_alpha jumps through the sub-MeV band: {dict(zip(energies, rbe, strict=True))}"
     )
-    for lem in (default, legacy):
-        rbe = [lem.initial_slope(Ion(6, 12, e)) / V79.alpha_x for e in energies]
-        steps = [b / a for a, b in itertools.pairwise(rbe)]
-        assert max(steps) < 1.10 and min(steps) > 0.90, (
-            f"RBE_alpha jumps through the sub-MeV band: {dict(zip(energies, rbe, strict=True))}"
-        )
 
 
 # ---- full-simulation initial slope (the TRiP98 extraction protocol) -----
@@ -1402,42 +1386,6 @@ def test_discrete_cluster_index_convergence_is_judged_on_one_minus_ci() -> None:
         f"0.126 MeV/u now converges in n_impact ({coarse:.6f} vs {fine:.6f}); if that is "
         "real, the estimator's low-energy warning and cluster_index_model docs are stale"
     )
-
-
-def test_discrete_cluster_index_model_is_not_clipped_onto_the_mean_field() -> None:
-    """The discrete index must keep its own bound, or the option does nothing.
-
-    Through the overkill band the discrete ``C_I`` (~0.98) sits *above* the legacy
-    TRiP98 cap (0.95), so clipping it with the mean field's cap collapses the two
-    estimators onto the same 0.95 and the RBE is bit-identical. That is what made
-    this route look uniformly worthless. Scored against the legacy configuration
-    because that is the trap being guarded.
-    """
-    # A 5.0 um nucleus, as both TRiP98 cell files use -- the discrete index only
-    # rises above the mean field's cap for the deeply overkilled tracks there.
-    kw = dict(
-        photon=PhotonParameters(alpha_x=0.003, beta_x=0.0015, D_t=22.0),
-        cell=CellTarget(5.0),
-        stopping_power=_SP,
-        survival_convention="mean_effect",
-        lattice_registration="centred",
-        legacy_trip98_cluster_index_cap=_CLUSTER_INDEX_TRIP98_LEGACY,
-    )
-    mf = LEM4(**kw)
-    disc = LEM4(**kw, cluster_index_model="discrete")
-    ion = Ion(6, 12, 1.0)
-
-    c_disc = disc.analytic_discrete_cluster_index(ion)
-    assert c_disc > _CLUSTER_INDEX_TRIP98_LEGACY, "fixture no longer exercises the trap"
-    assert mf.cluster_index(ion) > c_disc, "mean field should over-cluster here"
-    # The two RBEs must differ: if they do not, the cap has eaten the difference.
-    assert disc.initial_slope(ion) != pytest.approx(mf.initial_slope(ion), rel=1e-6)
-    # ...and the discrete one must come out HIGHER, which is worth stating because the
-    # sign is counter-intuitive: the discrete index is below the *raw* mean field
-    # (0.978 vs 0.99990) but above its capped value (0.95), and it is the capped value
-    # the RBE path actually used. The cap was holding the mean field below a less
-    # clustered estimator.
-    assert disc.initial_slope(ion) > mf.initial_slope(ion)
 
 
 def test_discrete_mc_cluster_index_model_is_seeded() -> None:

@@ -42,8 +42,8 @@
 # runs all the way down on `D_eq = C_g^-1(C_I)`; for carbon it falls below TRiP98
 # there. (On the earlier centred lattice, `lattice_registration="centred"`, `C_I`
 # saturates -- 1 - 9e-11 for carbon at 1 MeV/u -- and the curve overshoots sharply
-# instead; add `legacy_trip98_cluster_index_cap=0.95` for the capped curves that
-# used to be drawn.) Part of the gap is an **extraction mismatch**: TRiP's tables
+# instead; the 0.95 cap that used to hide this is deleted.) Part of the gap is an
+# **extraction mismatch**: TRiP's tables
 # are LQ fits to its full simulation (`-iter 50000`), where overkill makes `beta`
 # negative and lifts `alpha`. The blue curve
 # (`initial_slope_model="full_simulation"`) runs that protocol on our damage model;

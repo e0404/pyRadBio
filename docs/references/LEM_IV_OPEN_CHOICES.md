@@ -30,7 +30,7 @@ and read the RBE as confirmation (see "Why RMS cannot pick the engine").
 
 ## 1. Free parameters (no paper basis)
 
-### 1.1 [RETIRED] The 0.95 cluster-index cap -- `legacy_trip98_cluster_index_cap`
+### 1.1 [DELETED] The 0.95 cluster-index cap -- formerly `legacy_trip98_cluster_index_cap`
 
 **Papers:** Elsasser 2010, Friedrich 2012 and Pfuhl all state `choose D_eq such
 that C_gamma(D_eq) = C_I`, unbounded. No cap appears anywhere.
@@ -44,17 +44,18 @@ overkill. The three published-figure goldens (Friedrich Fig. 3, Elsasser Fig. 4a
 and 4b), the validation script and one example pinned it, because uncapped the
 centred lattice of entry 3.1 grew a spurious local RBE maximum at ~430-440 keV/um.
 
-**Now:** nothing uses it. With the lattice phase marginalised (entry 3.1) the
+**Now:** deleted. With the lattice phase marginalised (entry 3.1) the
 unclustered fraction never collapses, the bump is gone, and the same goldens hold
 at their unchanged tolerances on the uncapped default (numbers in entry 3.1). The
 cap stood in for the phase average: over 1-2.3 MeV/u carbon (V79) the capped
 centred `RBE_alpha` and the uncapped marginalised one differ by -4% to +4%.
 
-**Kept, not deleted:** the field stays as an opt-in, together with
-`lattice_registration="centred"`, so numbers computed before this change (tables,
-the TRiP98 comparison) stay reproducible. Marginalised, the cap would bind only
-below ~1 MeV/u carbon (`C_I` 0.953 at 1 MeV/u) and has no justification there
-either.
+**Deleted, not kept as an opt-in:** the field and `pyradbio table
+--cluster-index-cap` are gone, so tables computed under the cap are reproducible
+only with a release that still has it (0.1.1 or earlier).
+`lattice_registration="centred"` stays, uncapped, to show the artefact. Marginalised,
+the cap would have bound only below ~1 MeV/u carbon (`C_I` 0.953 at 1 MeV/u) and had
+no justification there either.
 
 ### 1.2 [FREE] The LQ fit window -- `_LOCALDOSE_DOSE_FRACTIONS`
 

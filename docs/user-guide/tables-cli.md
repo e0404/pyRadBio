@@ -163,7 +163,6 @@ lacks them:
 | `--survival-convention` | `mean_survival` (default), `mean_effect` (LEM IV) |
 | `--cluster-index-model` | `mean_field` (default), `discrete`, `discrete_mc`, `trip98_composite` (LEM IV) |
 | `--lattice-registration` | `marginalised` (default), `centred` (LEM IV; the earlier single giant-loop lattice) |
-| `--cluster-index-cap` | legacy: clip the LEM IV cluster index at this value (not needed by the default) |
 | `--local-dose-overkill` | LEM IV single-track overkill correction (off by default) |
 
 Which choices are valid for which LEM version is explained on the

@@ -7,7 +7,7 @@ Subcommands:
                       [--mass-numbers ..] [--stopping-power ..]
                       [--beta-model ..] [--initial-slope-model ..]
                       [--survival-convention ..] [--cluster-index-model ..]
-                      [--lattice-registration ..] [--cluster-index-cap ..]
+                      [--lattice-registration ..]
                       [--local-dose-overkill]
     pyradbio benchmark [--dataset pide|radphysbio|csv] [--path PATH]
                        --model M --out DIR
@@ -68,7 +68,6 @@ _BEHAVIOUR_FLAGS: dict[str, str] = {
     "survival_convention": "survival_convention",
     "cluster_index_model": "cluster_index_model",
     "lattice_registration": "lattice_registration",
-    "cluster_index_cap": "legacy_trip98_cluster_index_cap",
     "local_dose_overkill": "local_dose_overkill",
     "engine": "engine",
 }
@@ -396,14 +395,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="LEM IV: giant-loop lattice phase of the mean field. marginalised "
         "(default) averages over it; centred puts the track on a subvolume centre "
         "(the behaviour before the phase was marginalised, with a spurious RBE "
-        "maximum near 430 keV/um unless --cluster-index-cap 0.95 is also given)",
-    )
-    table.add_argument(
-        "--cluster-index-cap",
-        type=float,
-        help="LEM IV, legacy: clip C_I at this value. In no paper; 0.95 with "
-        "--lattice-registration centred reproduces tables made before the lattice "
-        "phase was marginalised. Not needed by the default",
+        "maximum near 430 keV/um)",
     )
     table.add_argument(
         "--local-dose-overkill",

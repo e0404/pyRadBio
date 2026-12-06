@@ -55,8 +55,8 @@
 # giant-loop lattice phase and no cluster-index cap is set. Earlier versions put the track
 # on a subvolume centre, which grew a spurious local RBE maximum at LET ~430-440, and
 # pinned panels 1-3 to a 0.95 cap (tuned on the TRiP98 carbon curves, in no paper) to hide
-# it; `LEM4(lattice_registration="centred", legacy_trip98_cluster_index_cap=0.95)` still
-# reproduces those curves (`docs/references/LEM_IV_OPEN_CHOICES.md`, entries 1.1 and 3.1).
+# it; the cap is deleted and `LEM4(lattice_registration="centred")` shows the uncapped
+# artefact (`docs/references/LEM_IV_OPEN_CHOICES.md`, entries 1.1 and 3.1).
 #
 # Golden tests: `test_golden_lem4_reproduces_elsasser2010_v79_figure4a`,
 # `..._elsasser2010_hsg_figure4b`, `..._friedrich2012_v79_carbon_figure3` and
