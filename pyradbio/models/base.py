@@ -197,9 +197,21 @@ class BiophysicalModel(ABC):
         )
 
     def _mixed_quantities(
-        self, field: RadiationField, *, sub_nodes: int, spacing: Spacing
+        self,
+        field: RadiationField,
+        *,
+        sub_nodes: int,
+        spacing: Spacing,
+        quantities: Callable[[Ion], tuple[float, ...]] | None = None,
     ) -> tuple[float, ...]:
-        """Dose-average `_mixing_quantities` over the field's quadrature nodes."""
+        """Dose-average `_mixing_quantities` over the field's quadrature nodes.
+
+        ``quantities`` replaces `_mixing_quantities` for one call. It is for a
+        model whose per-ion quantities depend on a keyword-only axis (OSMK 2023
+        rescores the site at ``pO2``), so that it still mixes through this
+        template instead of a loop of its own.
+        """
+        per_ion = self._mixing_quantities if quantities is None else quantities
         nodes = dose_quadrature(
             field, self._dose_weight_stopping_power, sub_nodes=sub_nodes, spacing=spacing
         )
@@ -207,7 +219,7 @@ class BiophysicalModel(ABC):
         rows = []
         for ion, _dose in nodes:
             if ion not in cache:
-                cache[ion] = self._mixing_quantities(ion)
+                cache[ion] = per_ion(ion)
             rows.append(cache[ion])
         doses = [dose for _ion, dose in nodes]
         return tuple(dose_average(column, doses) for column in zip(*rows, strict=True))

@@ -295,3 +295,74 @@ def test_multi_event_rejects_a_zero_mean_single_event_density() -> None:
     p[0] = 1.0
     with pytest.raises(ValueError, match="zero mean"):
         me.multi_event_density(z, p, dose_Gy=1.0)
+
+
+# --------------------------------------------------------------------------
+# eq. (23): a field with several LETs
+# --------------------------------------------------------------------------
+def _moments(z: np.ndarray, p: np.ndarray) -> tuple[float, float]:
+    z_F = float(np.sum(z * p))
+    return z_F, float(np.sum(z * z * p) / z_F)
+
+
+def test_mixed_single_event_density_of_one_let_is_the_single_let_density() -> None:
+    z1, p1 = me.single_event_density(let_keV_um=80.0, radius_um=R_N_UM)
+    for lets, weights in (([80.0], [3.0]), ([80.0, 80.0], [1.0, 2.0]), ([80.0, 5.0], [1.0, 0.0])):
+        z, p = me.mixed_single_event_density(
+            lets_keV_um=lets, event_weights=weights, radius_um=R_N_UM
+        )
+        assert np.array_equal(z, z1)
+        assert np.array_equal(p, p1)
+
+
+def test_mixed_single_event_density_is_the_event_weighted_mixture() -> None:
+    """Eq. (23): the frequency mean mixes by events, the dose mean by dose.
+
+    With event weights ``n_i``: ``z_F = sum n_i z_F,i / sum n_i`` and
+    ``z_D = sum n_i z_F,i z_D,i / sum n_i z_F,i`` -- component ``i`` carries the
+    dose ``n_i z_F,i``.
+    """
+    lets, events = [12.0, 150.0, 60.0], [5.0, 1.0, 2.0]
+    parts = [_moments(*me.single_event_density(let_keV_um=let, radius_um=R_N_UM)) for let in lets]
+    z, p = me.mixed_single_event_density(lets_keV_um=lets, event_weights=events, radius_um=R_N_UM)
+    assert z[0] == 0.0
+    assert np.allclose(np.diff(z), z[1] - z[0], rtol=1e-9, atol=0.0)
+    assert float(p.sum()) == pytest.approx(1.0, rel=1e-12)
+    z_F, z_D = _moments(z, p)
+    doses = [n * z_F_i for n, (z_F_i, _) in zip(events, parts, strict=True)]
+    assert z_F == pytest.approx(sum(doses) / sum(events), rel=1e-3)
+    expected_z_D = sum(d * z_D_i for d, (_, z_D_i) in zip(doses, parts, strict=True)) / sum(doses)
+    assert z_D == pytest.approx(expected_z_D, rel=1e-3)
+
+
+def test_mixed_single_event_density_feeds_the_multi_event_density() -> None:
+    z1, p1 = me.mixed_single_event_density(
+        lets_keV_um=[12.0, 150.0], event_weights=[4.0, 1.0], radius_um=R_N_UM
+    )
+    _z_F, z_D = _moments(z1, p1)
+    z, p = me.multi_event_density(z1, p1, dose_Gy=2.0)
+    mean = float(np.sum(z * p))
+    assert mean == pytest.approx(2.0, rel=1e-6)
+    assert float(np.sum((z - mean) ** 2 * p)) == pytest.approx(2.0 * z_D, rel=5e-3)
+
+
+def test_mixed_single_event_density_caps_its_grid_at_an_extreme_let_ratio() -> None:
+    z, p = me.mixed_single_event_density(
+        lets_keV_um=[0.5, 900.0], event_weights=[1.0, 1.0], radius_um=R_N_UM
+    )
+    assert z.size == 1 << 20
+    parts = [
+        _moments(*me.single_event_density(let_keV_um=let, radius_um=R_N_UM)) for let in (0.5, 900.0)
+    ]
+    assert _moments(z, p)[0] == pytest.approx(0.5 * (parts[0][0] + parts[1][0]), rel=1e-3)
+
+
+@pytest.mark.parametrize(
+    "lets,weights",
+    [([10.0, 20.0], [1.0]), ([10.0, 20.0], [1.0, -1.0]), ([10.0, 20.0], [0.0, 0.0]), ([], [])],
+)
+def test_mixed_single_event_density_rejects_bad_weights(
+    lets: list[float], weights: list[float]
+) -> None:
+    with pytest.raises(ValueError):
+        me.mixed_single_event_density(lets_keV_um=lets, event_weights=weights, radius_um=R_N_UM)
