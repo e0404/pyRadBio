@@ -3,11 +3,12 @@
 Every closed form is tested against the paper's own differential equations
 (eqs. 1-2 during, 6-7 after the irradiation) integrated numerically.
 
-Curtis 1986 has an erratum (Radiat. Res. 119:584, 1989, doi:10.2307/3577534)
-that was NOT available when this module was written. The model therefore ships
-no parameter set. The one test class that uses the paper's C3H10T1/2 numbers
-checks only the paper's own arithmetic and is marked UNVERIFIED; it is not a
-golden test.
+Curtis 1986 has an erratum (Radiat. Res. 119:584, 1989, doi:10.2307/3577534).
+It re-typesets eqs. (8), (9), (12), (17), (24), (38), (43) and footnote 2, whose
+1986 fraction layout was ambiguous; it changes no equation and no number.
+``TestErratum1989`` transcribes its forms of the implemented equations. The one
+test class that uses the paper's C3H10T1/2 numbers checks the paper's own
+arithmetic; it is not a golden test and the set is not shipped as a preset.
 """
 
 from __future__ import annotations
@@ -153,6 +154,69 @@ def integrate_acute(dose: float, repair_h: float) -> tuple[float, float]:
     return float(sol.y[0, -1]), float(sol.y[1, -1])
 
 
+class TestErratum1989:
+    """The equations as the erratum typesets them (doi:10.2307/3577534, p. 584).
+
+    Written out term by term from the erratum, independently of the model's own
+    arrangement. Eqs. (38) and (43) and footnote 2 belong to parts of the paper
+    that are not implemented.
+    """
+
+    DOSE = 6.0
+
+    @staticmethod
+    def exposure(dose_rate: float) -> tuple[float, float, float]:
+        """``N_L``, ``N_PL`` at the end of the exposure and ``eps``."""
+        start = model().lesions_at_end_of_exposure(
+            TestErratum1989.DOSE, dose_rate_Gy_per_h=dose_rate
+        )
+        return start.lethal, start.potentially_lethal, EPS_PL / EPS_2PL
+
+    @pytest.mark.parametrize(("dose_rate", "t_r"), [(math.inf, 0.7), (2.0, 3.0), (0.5, 12.0)])
+    def test_eq8_and_eq9(self, dose_rate: float, t_r: float) -> None:
+        n_l0, n_pl0, eps = self.exposure(dose_rate)
+        decay = math.exp(-EPS_PL * t_r)
+        bracket = 1.0 + (n_pl0 / eps) * (1.0 - decay)
+        eq8 = n_pl0 * decay / bracket
+        eq9 = n_l0 + n_pl0 * (1.0 + n_pl0 / eps) * (1.0 - decay) / bracket - eps * math.log(bracket)
+        lesions = model().lesions_after_repair(
+            self.DOSE, dose_rate_Gy_per_h=dose_rate, repair_time_h=t_r
+        )
+        assert lesions.potentially_lethal == pytest.approx(eq8, rel=1e-12)
+        assert lesions.lethal == pytest.approx(eq9, rel=1e-12)
+
+    @pytest.mark.parametrize(("dose_rate", "t_r"), [(math.inf, 0.7), (2.0, 3.0), (0.5, 12.0)])
+    def test_eq12_both_lines(self, dose_rate: float, t_r: float) -> None:
+        n_l0, n_pl0, eps = self.exposure(dose_rate)
+        bracket = 1.0 + (n_pl0 / eps) * (1.0 - math.exp(-EPS_PL * t_r))
+        first_line = math.exp(-(n_l0 + n_pl0) + eps * math.log(bracket))
+        second_line = math.exp(-(n_l0 + n_pl0)) * bracket**eps
+        survival = model().survival(self.DOSE, dose_rate_Gy_per_h=dose_rate, repair_time_h=t_r)
+        assert survival == pytest.approx(first_line, rel=1e-12)
+        assert survival == pytest.approx(second_line, rel=1e-12)
+
+    @pytest.mark.parametrize("t_r", [0.7, 3.0, math.inf])
+    def test_eq17_acute_log_kill(self, t_r: float) -> None:
+        eps = EPS_PL / EPS_2PL
+        fixed = 1.0 if math.isinf(t_r) else 1.0 - math.exp(-EPS_PL * t_r)
+        eq17 = (ETA_L + ETA_PL) * self.DOSE - eps * math.log(
+            1.0 + (ETA_PL * self.DOSE / eps) * fixed
+        )
+        assert model().log_kill(self.DOSE, repair_time_h=t_r) == pytest.approx(eq17, rel=1e-12)
+
+    @pytest.mark.parametrize("t_r", [0.7, 3.0])
+    def test_eq24_derivative_before_the_limit(self, t_r: float) -> None:
+        """The bracket of eq. (24) is ``d(-ln S)/dD`` of eq. (17) at any dose."""
+        eps = EPS_PL / EPS_2PL
+        fixed = 1.0 - math.exp(-EPS_PL * t_r)
+        m, dose, h = model(), 8.0, 1e-4
+        eq24 = ETA_L + ETA_PL - ETA_PL * fixed / (1.0 + (ETA_PL * dose / eps) * fixed)
+        slope = (
+            m.log_kill(dose + h, repair_time_h=t_r) - m.log_kill(dose - h, repair_time_h=t_r)
+        ) / (2.0 * h)
+        assert slope == pytest.approx(eq24, rel=1e-7)
+
+
 class TestLinearQuadratic:
     @pytest.mark.parametrize("repair_h", [1.0, 4.0, math.inf])
     def test_eqs_20_21_against_the_series_of_eq17(self, repair_h: float) -> None:
@@ -219,19 +283,19 @@ class TestCurtisArithmetic:
     """The paper's C3H10T1/2 set (sec. 'Comparison with experiment'): ``eta_L = 1/7.32``,
     ``eta_PL = 0.6 Gy^-1``, ``eps = 9.0``, ``eps_PL = 0.5 h^-1``.
 
-    UNVERIFIED: the 1989 erratum (doi:10.2307/3577534) was not read and may change
-    these values. These tests check only that the paper's printed consequences
-    follow from its printed inputs through our equations; they are not goldens and
-    the set is deliberately not shipped as a preset.
+    The 1989 erratum (doi:10.2307/3577534) does not touch these values. These
+    tests check that the paper's printed consequences follow from its printed
+    inputs through our equations; they are not goldens, and the set is not shipped
+    as a preset (see ROADMAP).
     """
 
     @staticmethod
     def c3h() -> LPLModel:
         return LPLModel(
-            lethal_yield_per_Gy=1.0 / 7.32,  # UNVERIFIED (erratum unread)
-            potentially_lethal_yield_per_Gy=0.6,  # UNVERIFIED (erratum unread)
-            repair_rate_per_h=0.5,  # UNVERIFIED (erratum unread)
-            binary_misrepair_rate_per_h=0.5 / 9.0,  # UNVERIFIED (erratum unread)
+            lethal_yield_per_Gy=1.0 / 7.32,
+            potentially_lethal_yield_per_Gy=0.6,
+            repair_rate_per_h=0.5,
+            binary_misrepair_rate_per_h=0.5 / 9.0,
         )
 
     def test_eta_L_is_printed_as_0_1366(self) -> None:
@@ -251,7 +315,7 @@ class TestCurtisArithmetic:
 
 class TestInterface:
     def test_no_paper_parameter_set_ships(self) -> None:
-        """Gate: Curtis 1986's erratum must be read before any LPL coefficient ships."""
+        """No preset ships yet: bundling the paper's fitted sets is open work (ROADMAP)."""
         assert not hasattr(LPLModel, "published_presets")
         assert [name for name in vars(LPLModel) if "curtis" in name.lower()] == []
 

@@ -49,8 +49,8 @@ root, not here.
   quadratic misrepair, eqs. 1-10, three printed defects (eq. 4, Table I's
   `epsilon` that must be read as `mu`, eqs. 12a-b), and the dictionary to RMF
 - `LPL_Curtis1986.md` — **lethal-potentially lethal** (Curtis 1986): arbitrary
-  dose rate and repair time, eqs. 1-24. Its 1989 erratum is UNREAD, so no
-  parameter set ships; what that does and does not put at risk
+  dose rate and repair time, eqs. 1-24. What its 1989 erratum says (typesetting
+  only), the eq. 37 misprint it leaves, and why no parameter set ships yet
 - `MCDS_SemenenkoStewart2006.md` — the closed-form DNA-damage yields RMF eats
 - `Katz1971.md` — **Katz cellular track-structure theory** (1971), the family
   ancestor: four parameters, the ion-kill/gamma-kill split, all ten published

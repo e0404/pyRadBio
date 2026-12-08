@@ -194,5 +194,5 @@ site diameter, `zbar_F -> 0`).
   `psi = 1 - gamma`.
 - **LPL**: Curtis 1986, doi:10.2307/3576798 -> `models/lpl/`, `LPL_Curtis1986.md`.
   Dictionary: `eta_L = (1 - f_R) Sigma`, `eta_PL = f_R Sigma`, `eps_PL = lambda_R`,
-  `eps_2PL = eta`. Its erratum (doi:10.2307/3577534) is **unread**, so no LPL
-  parameter set ships.
+  `eps_2PL = eta`. Its erratum (doi:10.2307/3577534) only re-typesets equations.
+  No LPL parameter set ships yet.

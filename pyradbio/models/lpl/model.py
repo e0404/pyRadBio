@@ -27,19 +27,21 @@ with ``N_TOT = N_L + N_PL`` the lesions at the end of an exposure of duration
 ``T = D/Ddot`` (eqs. 3, 5). An acute dose (``Ddot -> inf``) leaves ``N_L = eta_L D``
 and ``N_PL = eta_PL D``, and eq. (13) becomes eq. (16).
 
-!!! warning "Erratum not read; no parameter set ships"
+!!! note "Erratum; no parameter set ships"
     Curtis 1986 has a published erratum, Radiat. Res. **119**(3):584 (1989),
-    doi:10.2307/3577534, which was not available when this module was written.
+    doi:10.2307/3577534. It re-typesets eqs. (8), (9), (12), (17), (24), (38),
+    (43) and footnote 2, whose fraction layout was ambiguous in 1986; it changes
+    no equation and no number, and leaves eqs. (1)-(2) alone. The forms used here
+    are the erratum's (``tests/models/test_lpl.py::TestErratum1989``), and each is
+    also checked against numerical integration of eqs. (1)-(2) and (6)-(7).
     No coefficient from the paper (the C3H10T1/2 or Ehrlich ascites sets, the
-    track-segment cross sections of eqs. 31-43) is bundled. The kinetic
-    equations above are each checked against numerical integration of eqs.
-    (1)-(2) and (6)-(7) in ``tests/models/test_lpl.py``, so the closed forms are
-    internally consistent; whether the erratum changes eqs. (1)-(2) themselves is
-    unknown. See ``docs/references/LPL_Curtis1986.md``.
+    track-segment cross sections of eqs. 31-43) is bundled yet. See
+    ``docs/references/LPL_Curtis1986.md``.
 
 **No radiation quality.** The track-segment cross sections that would map an ion
-to ``eta_L`` and ``eta_PL`` (eqs. 31-43) are not implemented: they depend on the
-unread erratum (eq. 37 as printed drops an exponent) and on fitted constants.
+to ``eta_L`` and ``eta_PL`` (eqs. 31-43) are not implemented: they depend on
+fitted constants, and eq. (37) as printed drops an exponent that the erratum
+does not restore.
 So this is not a [`BiophysicalModel`][pyradbio.models.base.BiophysicalModel]: it
 is the kinetic dose-response for one radiation quality. Neither are the
 hypertonic-treatment class (eq. 30) and split doses (eqs. 25-29). Carlson et al.

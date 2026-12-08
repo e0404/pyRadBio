@@ -4,43 +4,48 @@
   A Unified Repair Model*, Radiat. Res. **106**(2):252-270,
   **doi:10.2307/3576798**. Read from the PDF.
 - **Erratum**: Radiat. Res. **119**(3):584 (1989), **doi:10.2307/3577534**.
-  **NOT READ.** Not in the maintainer's Zotero; JSTOR is paywalled and the landing
-  page could not be fetched; no secondary source found that states its content.
-  Crossref confirms only the title and page.
+  Read from the PDF (one page).
 
 Implemented in `pyradbio/models/lpl/model.py` (`LPLModel`, `LPLLesions`); tests
 `tests/models/test_lpl.py`; the RMF limit in `tests/models/test_rmf_limits.py`.
 
-## !! Erratum status: what ships and what does not
+## The 1989 erratum: what it says and what follows
 
-Because the erratum is unread:
+The erratum's whole text: "Because of the typographical construction used,
+several of the equations in the paper are ambiguous. The following equations
+present the correct typographical construction and should clear up any
+ambiguity." It then re-typesets eqs. (8), (9), (12), (17), (24), (38), (43) with
+built-up fractions, and the first equation of footnote 2 as the binomial
+coefficient `(n_i choose 2) = n_i (n_i - 1)/2`.
 
-- **No parameter set and no paper-derived coefficient ships.** Not the C3H10T1/2
-  set (`eta_L = 1/7.32`, `eta_PL = 0.6`, `eps = 9.0`, `eps_PL = 0.5 h^-1`), not the
-  Ehrlich ascites set (`eta_L = 0.2`, `eta_PL = 1.1`, `eps = 10`, `eps_PL = 0.5`),
-  not the cross-section constants (`sigma_0 = 45 um^2`, `n = 12`, `F_PL`, `k_0`).
-  A test (`TestInterface::test_no_paper_parameter_set_ships`) guards this.
-- **The equations ship.** Every closed form used (eqs. 3, 4, 5, 8, 9, 12-16, 20,
-  21, 23 and the dose-rate thresholds) is checked against numerical integration of
-  the paper's own ODEs, eqs. (1)-(2) and (6)-(7), or against the full eq. (13). So
-  any transcription error in a *closed form* would have been caught; none was.
-- **What the erratum could still change:** the ODEs themselves (e.g. the
-  stoichiometry of binary misrepair: eq. 1 removes `eps_2PL n_PL^2` potentially
-  lethal lesions and eq. 2 adds the same number of lethal ones), the parameter
-  values, the figures, or the track-segment section. Evidence that eqs. (1)-(2)
-  are as printed: Carlson et al. 2008 (doi:10.1667/RR1046.1), written 19 years
-  after the erratum, restate the LPL limit of RMF with exactly this stoichiometry
-  (their eq. 7 removes `eta L^2`, eq. 8 adds `gamma eta L^2` with `gamma = 1`).
-  That is supporting, not conclusive.
-- **Visible printed defect:** eq. (37) prints `sigma_L = sigma_0[1 - (1 - P_{>=2})]`
-  without the exponent `n` that eq. (36) and the right-hand side of eq. (37)
-  carry. This is the most likely erratum target that we can see; the
-  track-segment section (eqs. 31-43) is not implemented.
+- **It changes no equation and no number.** Eqs. (1)-(2), the parameter values,
+  the figures and eq. (37) are not mentioned.
+- **Our reading of the 1986 layout was the erratum's.** Its eqs. (8), (9), (12),
+  (17) and (24) are the forms in the block below;
+  `tests/models/test_lpl.py::TestErratum1989` writes them out term by term from
+  the erratum and compares them with `LPLModel` (agreement to 1e-12). Eq. (24)
+  is tested as the derivative of eq. (17) at finite dose, i.e. the bracket before
+  the limit.
+- **Independent of the erratum**, every closed form used (eqs. 3, 4, 5, 8, 9,
+  12-16, 20, 21, 23 and the dose-rate thresholds) is checked against numerical
+  integration of the paper's own ODEs, eqs. (1)-(2) and (6)-(7), or against the
+  full eq. (13).
+- **Eq. (37) stays a printed defect.** It prints
+  `sigma_L = sigma_0[1 - (1 - P_{>=2})]` without the exponent `n` that eq. (36)
+  and the right-hand side of eq. (37) carry, and the erratum does not correct it.
+  The erratum's eqs. (38) and (43) belong to the same track-segment section
+  (eqs. 31-43), which is not implemented.
+- **No parameter set ships yet.** The erratum is no longer a reason: the C3H10T1/2
+  set (`eta_L = 1/7.32`, `eta_PL = 0.6`, `eps = 9.0`, `eps_PL = 0.5 h^-1`), the
+  Ehrlich ascites set (`eta_L = 0.2`, `eta_PL = 1.1`, `eps = 10`, `eps_PL = 0.5`)
+  and the cross-section constants (`sigma_0 = 45 um^2`, `n = 12`, `F_PL`, `k_0`)
+  stand as printed in 1986. Bundling the two cell sets as presets is open work
+  (ROADMAP). `TestInterface::test_no_paper_parameter_set_ships` records the
+  current state.
 - `tests/models/test_lpl.py::TestCurtisArithmetic` uses the C3H10T1/2 numbers
-  **in tests only**, marked `# UNVERIFIED`, to check that the paper's printed
-  consequences follow from its printed inputs (`eta_L = 0.1366`, the low-dose-rate
-  threshold 3.75 Gy/h, the LQ limit 22.5 Gy, `beta = 0.02 Gy^-2`). They all do.
-  Not goldens. Drop them if the erratum changes those numbers.
+  **in tests only**, to check that the paper's printed consequences follow from
+  its printed inputs (`eta_L = 0.1366`, the low-dose-rate threshold 3.75 Gy/h, the
+  LQ limit 22.5 Gy, `beta = 0.02 Gy^-2`). They all do. Not goldens.
 
 ## One-paragraph idea
 
@@ -95,7 +100,7 @@ component of potentially-lethal-damage repair are the same process here.
 
 ## Parameters & default values
 
-None. See the erratum section.
+None yet. See the erratum section.
 
 ## Known limits / failure modes
 
@@ -116,7 +121,8 @@ None. See the erratum section.
 
 ## Golden values for tests
 
-None (erratum). Structural tests only: eqs. (3), (5) against eqs. (1)-(2)
+None (no parameter set ships). Structural tests only: the erratum's eqs. (8),
+(9), (12), (17), (24) verbatim; eqs. (3), (5) against eqs. (1)-(2)
 integrated; eqs. (8), (9) against (6)-(7); eq. (13) = eqs. (10)-(11); eq. (16)
 verbatim; eq. (15) and (24) as limits; eqs. (20)-(21) against a fit of `-ln S`;
 eq. (23)'s `G(T)` against `core.protraction.lea_catcheside_g` and as the low-dose
@@ -129,7 +135,8 @@ limit of eq. (13).
   eq. 8). `LPLModel.alpha_beta(duration_h=...)` calls it rather than re-coding it.
 - `eps_0 - eps_PL` is evaluated as `4 eps_2PL eta_PL Ddot/(eps_0 + eps_PL)` to avoid
   cancellation at low dose rate.
-- Footnote 2: the quadratic terms come from pairwise interaction `n(n-1)/2` with a
+- Footnote 2 (first equation as corrected by the erratum): the quadratic terms
+  come from pairwise interaction `n(n-1)/2` with a
   Poisson distribution, `<n(n-1)> = <n>^2`, which is why eq. (1) carries `n_PL^2`.
   Note that Curtis absorbs the 1/2 into `eps_2PL` and lets one interaction remove as
   many PL lesions as it creates lethal ones (same as Carlson with `gamma = 1`).

@@ -7,7 +7,8 @@ kinetic ancestors of [`pyradbio.models.rmf`][]; the other is
 ``BiophysicalModel``.
 
 Curtis 1986 has an erratum (Radiat. Res. 119:584, 1989, doi:10.2307/3577534)
-that has not been read, so no parameter set from the paper ships; see
+that re-typesets some equations without changing them; the model follows its
+forms. No parameter set from the paper ships yet; see
 ``docs/references/LPL_Curtis1986.md``.
 """
 

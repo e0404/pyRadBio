@@ -63,11 +63,10 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
 - **NanOx LCBF**, Monini et al. 2020's second effective-local-lethal-function
   representation (eqs. 21-22, Table 1): ~40 lines; low priority, since later
   papers use the error function.
-- **LPL parameter sets and erratum.** `LPLModel` ships the equations of Curtis
-  1986 but no parameter set: its erratum (Radiat. Res. 119:584, 1989,
-  doi:10.2307/3577534) is unread. Once read, decide whether the C3H10T1/2 and
-  Ehrlich ascites sets can ship as presets and whether eqs. (1)-(2) change. See
-  `LPL_Curtis1986.md`.
+- **LPL parameter sets.** `LPLModel` ships the equations of Curtis 1986 but no
+  parameter set. Its erratum (Radiat. Res. 119:584, 1989, doi:10.2307/3577534)
+  only re-typesets equations, so the C3H10T1/2 and Ehrlich ascites sets stand as
+  printed and can ship as presets with goldens. See `LPL_Curtis1986.md`.
 - **RMR and LPL radiation quality.** Neither maps an ion to its lesion yields:
   Tobias gives no form for `sigma`, and Curtis's track-segment cross sections
   (eqs. 31-43) need fitted constants and contain a misprint (eq. 37). Also not
@@ -229,7 +228,6 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
 - Butts & Katz 1967 (Radiat. Res. 30:855): Katz track-width regime.
 - Cox et al. 1977 (doi:10.1080/09553007714550661): the V79 `alpha_r` paired with
   NanOx's `beta_r = 0.0259`.
-- Curtis 1986 erratum (doi:10.2307/3577534): before any LPL parameter set ships.
 - Ashley et al. 1974 and Bichsel 1967 (UCRL-17538): the remaining ICRU 49
   Model 1 sources.
 - Parisi et al. 2022 full text: settles the MCF MKM site geometry.

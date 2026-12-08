@@ -165,11 +165,10 @@ For a protracted exposure, the LPL \( \beta \) of eq. (23) carries the Lea-Catch
 \( G(T) \) at the repair rate \( \epsilon_{PL} \), and `LPLModel` evaluates it with the time axis
 of [`pyradbio.core.protraction`][pyradbio.core.protraction].
 
-!!! warning "No LPL parameter set ships"
-    Curtis 1986 has a published erratum (Radiat. Res. 119:584, 1989, doi:10.2307/3577534) that
-    has not been read for this implementation. The equations are each checked against the paper's
-    own differential equations, but no coefficient from the paper is bundled until the erratum has
-    been checked.
+!!! note "No LPL parameter set ships"
+    The equations follow the typesetting of the paper's erratum (Radiat. Res. 119:584, 1989,
+    doi:10.2307/3577534) and are each checked against the paper's own differential equations.
+    No coefficient from the paper is bundled yet, so you supply the four parameters yourself.
 
 The limits are available as tests. [`RMFKinetics`][pyradbio.models.rmf.kinetics.RMFKinetics]
 holds Carlson's rate constants behind RMF's two tissue parameters (eqs. 7 to 10 of the paper). With
