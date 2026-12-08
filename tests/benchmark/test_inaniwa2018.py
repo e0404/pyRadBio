@@ -220,11 +220,9 @@ def _model_d10(cell_line: str, curve: SurvivalCurve, which: str) -> float:
     """
     smk_factory, mk_factory = CELL_MODELS[cell_line]
     if which == "smk":
-        s = reconstruct_panel(
-            curve, DOSE, stopping_power=_SP, smk=smk_factory(stopping_power=_SP)
-        ).smk
+        s = reconstruct_panel(curve, DOSE, smk=smk_factory(stopping_power=_SP)).smk
     else:
-        s = reconstruct_panel(curve, DOSE, stopping_power=_SP, mk=mk_factory(stopping_power=_SP)).mk
+        s = reconstruct_panel(curve, DOSE, mk=mk_factory(stopping_power=_SP)).mk
     assert s is not None
     return dose_at_survival(DOSE, s)
 
@@ -372,11 +370,12 @@ def test_dose_at_survival_is_the_log_interpolation_rule() -> None:
 
 
 def test_reconstruct_panel_matches_the_hand_written_chain() -> None:
+    """The quoted LET is inverted on the models' own stopping power."""
     from pyradbio.track.stopping_power import energy_for_let_MeV_u
 
     curve = get_survival_curve("V79", "f", "smk")
-    smk_model, mk_model = (factory() for factory in CELL_MODELS["V79"])
-    got = reconstruct_panel(curve, DOSE, stopping_power=_SP, smk=smk_model, mk=mk_model)
+    smk_model, mk_model = (factory(stopping_power=_SP) for factory in CELL_MODELS["V79"])
+    got = reconstruct_panel(curve, DOSE, smk=smk_model, mk=mk_model)
 
     ion = Ion(curve.Z, curve.A, energy_for_let_MeV_u(_SP, curve.Z, curve.A, curve.let_keV_um))
     z = smk_model.specific_energies(ion)
@@ -390,9 +389,29 @@ def test_reconstruct_panel_matches_the_hand_written_chain() -> None:
     assert got.smk is not None and got.mk is not None
     assert np.array_equal(got.smk, s_smk)
     assert np.array_equal(got.mk, s_mk)
-    alone = reconstruct_panel(curve, DOSE, stopping_power=_SP, mk=mk_model)
+    alone = reconstruct_panel(curve, DOSE, mk=mk_model)
     assert alone.smk is None
     assert alone.mk is not None and np.array_equal(alone.mk, s_mk)
+
+
+def test_reconstruct_panel_inverts_on_the_models_own_stopping_power() -> None:
+    """One panel, one ``LET(E)``: the ion is placed on the model's stopping power, and
+    an SMK and an MK on two different stopping powers are refused."""
+    from pyradbio.track.stopping_power import default_stopping_power
+
+    curve = get_survival_curve("HSG", "f", "smk")
+    smk_factory, mk_factory = CELL_MODELS["HSG"]
+    on_default = reconstruct_panel(curve, DOSE, mk=mk_factory())
+    on_bethe = reconstruct_panel(curve, DOSE, mk=mk_factory(stopping_power=_SP))
+    assert default_stopping_power().let_keV_um(on_default.ion) == pytest.approx(
+        curve.let_keV_um, rel=1e-9
+    )
+    assert _SP.let_keV_um(on_bethe.ion) == pytest.approx(curve.let_keV_um, rel=1e-9)
+    assert on_default.ion != on_bethe.ion
+    with pytest.raises(ValueError, match="different stopping powers"):
+        reconstruct_panel(curve, DOSE, smk=smk_factory(), mk=mk_factory(stopping_power=_SP))
+    with pytest.raises(ValueError, match="smk and/or mk"):
+        reconstruct_panel(curve, DOSE)
 
 
 def test_delta2_per_point_pools_the_points_of_all_panels() -> None:

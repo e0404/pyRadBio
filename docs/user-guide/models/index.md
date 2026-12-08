@@ -54,12 +54,12 @@ The flags mean:
 | LEM | [`LEM3`][pyradbio.models.lem.lem3.LEM3] | ion | yes | yes | [LEM](lem.md) |
 | LEM | [`LEM4`][pyradbio.models.lem.lem4.LEM4] | ion | yes | yes | [LEM](lem.md) |
 | MKM | [`MKMModel`][pyradbio.models.mkm.model.MKMModel] | ion (`z*_1D` from a backend) | yes | yes | [MKM family](mkm.md) |
-| MKM | [`ModifiedMKM`][pyradbio.models.mkm.spectrum_models.ModifiedMKM] | ion, spectrum | no | yes | [MKM family](mkm.md) |
-| MKM | [`MCFMKMModel`][pyradbio.models.mkm.spectrum_models.MCFMKMModel] | ion, spectrum | no | yes | [MKM family](mkm.md) |
-| MKM | [`StochasticMKM`][pyradbio.models.mkm.spectrum_models.StochasticMKM] (SMK) | ion, spectrum | no | no | [MKM family](mkm.md) |
-| MKM | [`OSMK2021`][pyradbio.models.mkm.osmk.OSMK2021] | ion, spectrum | no | no | [MKM family](mkm.md) |
-| MKM | [`OSMK2023`][pyradbio.models.mkm.osmk.OSMK2023] | ion, spectrum | no | no | [MKM family](mkm.md) |
-| MKM | [`IMKModel`][pyradbio.models.mkm.imk.IMKModel] | ion, spectrum | no | yes | [MKM family](mkm.md) |
+| MKM | [`ModifiedMKM`][pyradbio.models.mkm.spectrum_models.ModifiedMKM] | ion, spectrum | yes | yes | [MKM family](mkm.md) |
+| MKM | [`MCFMKMModel`][pyradbio.models.mkm.spectrum_models.MCFMKMModel] | ion, spectrum | yes | yes | [MKM family](mkm.md) |
+| MKM | [`StochasticMKM`][pyradbio.models.mkm.spectrum_models.StochasticMKM] (SMK) | ion, spectrum | yes | no | [MKM family](mkm.md) |
+| MKM | [`OSMK2021`][pyradbio.models.mkm.osmk.OSMK2021] | ion, spectrum | yes | no | [MKM family](mkm.md) |
+| MKM | [`OSMK2023`][pyradbio.models.mkm.osmk.OSMK2023] | ion, spectrum | yes | no | [MKM family](mkm.md) |
+| MKM | [`IMKModel`][pyradbio.models.mkm.imk.IMKModel] | ion, spectrum | yes | yes | [MKM family](mkm.md) |
 | Phenomenological | [`WilkensOelfke`][pyradbio.models.phenomenological.wilkens.WilkensOelfke] | LET, ion | yes | yes | [Phenomenological](phenomenological.md) |
 | Phenomenological | [`Carabe`][pyradbio.models.phenomenological.carabe.Carabe] | LET, ion | yes | yes | [Phenomenological](phenomenological.md) |
 | Phenomenological | [`LinearScaling`][pyradbio.models.phenomenological.frese.LinearScaling] | LET, ion | yes | yes | [Phenomenological](phenomenological.md) |

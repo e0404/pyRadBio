@@ -206,15 +206,19 @@ def damage_pattern(
     dsb: float,
     stagger: float,
     genome: float,
+    marginalise: bool,
 ) -> tuple[float, float, float]:
     """Discrete DSB-pattern loop counts ``(N_dmg, N_cDSB, in_nucleus_dose_area)``
     [um^2] of one central traversal. Parallel over the radial profile (convolution)
     and the fine grid.
 
     Reproduces `LEM4._damage_pattern`: the convolved dose profile on
-    ``r_grid``, then the eta-enhanced DSB yield binned into ``nsub^2`` subvolumes
-    on the fine grid ``xs x xs`` (track at a subvolume centre), plus the analytic
-    isolated-DSB penumbra (total radial dose-area minus the fine-square dose-area).
+    ``r_grid``, then the eta-enhanced DSB yield scored into 540 nm subvolumes on the
+    fine grid ``xs x xs``, plus the analytic isolated-DSB penumbra (the radial
+    dose-area outside the fine square). ``marginalise`` averages the loop counts over
+    the giant-loop lattice's phase (every ``l_DSB`` window of the fine grid, from a
+    summed-area table); otherwise the track sits on a subvolume centre and the yield
+    is binned into ``nsub^2`` fixed subvolumes.
     """
     # 1) convolved dose profile on r_grid (parallel over radii)
     ng = r_grid.shape[0]
@@ -226,48 +230,106 @@ def damage_pattern(
     for k in range(ng):
         log_d[k] = math.log(dose_grid[k] if dose_grid[k] > _TINY else _TINY)
 
-    # 2) fine 2-D subvolume scoring (parallel over rows, per-row subvolume rows)
+    # 2) fine 2-D subvolume scoring (parallel over rows)
     n = xs.shape[0]
     inv_ratio = ssb / dsb
-    sub = np.zeros((n, nsub * nsub))  # per-row subvolume eta-dose accumulators
-    # (the plain dose-area is not accumulated here -- the penumbra is
-    # integrated radially below, see the comment at `pen`)
-    for i in prange(n):
-        xi = xs[i]
-        ix = int((xi + span) / ell)
-        if ix < 0:
-            ix = 0
-        elif ix >= nsub:
-            ix = nsub - 1
-        for j in range(n):
-            xj = xs[j]
-            r = math.sqrt(xi * xi + xj * xj)
-            d = _interp_loglog(r, log_r, log_d, r_top)
-            if d <= 0.0:
-                continue
-            rs = ssb * d / genome * stagger
-            rd = dsb * d / genome * stagger
-            es = math.exp(-rs)
-            eta = 1.0 + (1.0 - es) / (3.0 - es) * math.exp(-rd) * inv_ratio
-            iy = int((xj + span) / ell)
-            if iy < 0:
-                iy = 0
-            elif iy >= nsub:
-                iy = nsub - 1
-            sub[i, ix * nsub + iy] += eta * d * cell_area
-
-    # reduce rows -> per-subvolume mean DSB m, then Poisson iDSB/cDSB counts
+    l2 = ell * ell
     n_dmg = 0.0
     n_cdsb = 0.0
-    l2 = ell * ell
-    for s in range(nsub * nsub):
-        acc = 0.0
+    if marginalise:
+        # eta-enhanced dose*area per fine cell
+        field = np.zeros((n, n))
+        for i in prange(n):
+            xi = xs[i]
+            for j in range(n):
+                xj = xs[j]
+                r = math.sqrt(xi * xi + xj * xj)
+                d = _interp_loglog(r, log_r, log_d, r_top)
+                if d <= 0.0:
+                    continue
+                rs = ssb * d / genome * stagger
+                rd = dsb * d / genome * stagger
+                es = math.exp(-rs)
+                eta = 1.0 + (1.0 - es) / (3.0 - es) * math.exp(-rd) * inv_ratio
+                field[i, j] = eta * d * cell_area
+        # summed-area table: table[i, j] = sum of field[:i, :j]
+        table = np.zeros((n + 1, n + 1))
         for i in range(n):
-            acc += sub[i, s]
-        m = kappa_over_l2 * acc
-        em = math.exp(-m)
-        n_dmg += l2 * (1.0 - em)
-        n_cdsb += l2 * (1.0 - em * (1.0 + m))
+            row = 0.0
+            for j in range(n):
+                row += field[i, j]
+                table[i + 1, j + 1] = table[i, j + 1] + row
+        # Every l_DSB window that overlaps the grid: one lattice phase per fine cell,
+        # each standing for ``cell_area`` of the unit cell.
+        width = n // nsub
+        n_win = n + width - 1
+        dmg_rows = np.zeros(n_win)
+        cdsb_rows = np.zeros(n_win)
+        for i in prange(n_win):
+            lo_x = i + 1 - width
+            if lo_x < 0:
+                lo_x = 0
+            hi_x = i + 1
+            if hi_x > n:
+                hi_x = n
+            acc_dmg = 0.0
+            acc_cdsb = 0.0
+            for j in range(n_win):
+                lo_y = j + 1 - width
+                if lo_y < 0:
+                    lo_y = 0
+                hi_y = j + 1
+                if hi_y > n:
+                    hi_y = n
+                box = table[hi_x, hi_y] - table[lo_x, hi_y] - table[hi_x, lo_y] + table[lo_x, lo_y]
+                if box <= 0.0:
+                    continue
+                m = kappa_over_l2 * box
+                em = math.exp(-m)
+                acc_dmg += 1.0 - em
+                acc_cdsb += 1.0 - em * (1.0 + m)
+            dmg_rows[i] = acc_dmg
+            cdsb_rows[i] = acc_cdsb
+        for i in range(n_win):
+            n_dmg += cell_area * dmg_rows[i]
+            n_cdsb += cell_area * cdsb_rows[i]
+    else:
+        sub = np.zeros((n, nsub * nsub))  # per-row subvolume eta-dose accumulators
+        # (the plain dose-area is not accumulated here -- the penumbra is
+        # integrated radially below, see the comment at `pen`)
+        for i in prange(n):
+            xi = xs[i]
+            ix = int((xi + span) / ell)
+            if ix < 0:
+                ix = 0
+            elif ix >= nsub:
+                ix = nsub - 1
+            for j in range(n):
+                xj = xs[j]
+                r = math.sqrt(xi * xi + xj * xj)
+                d = _interp_loglog(r, log_r, log_d, r_top)
+                if d <= 0.0:
+                    continue
+                rs = ssb * d / genome * stagger
+                rd = dsb * d / genome * stagger
+                es = math.exp(-rs)
+                eta = 1.0 + (1.0 - es) / (3.0 - es) * math.exp(-rd) * inv_ratio
+                iy = int((xj + span) / ell)
+                if iy < 0:
+                    iy = 0
+                elif iy >= nsub:
+                    iy = nsub - 1
+                sub[i, ix * nsub + iy] += eta * d * cell_area
+
+        # reduce rows -> per-subvolume mean DSB m, then Poisson iDSB/cDSB counts
+        for s in range(nsub * nsub):
+            acc = 0.0
+            for i in range(n):
+                acc += sub[i, s]
+            m = kappa_over_l2 * acc
+            em = math.exp(-m)
+            n_dmg += l2 * (1.0 - em)
+            n_cdsb += l2 * (1.0 - em * (1.0 + m))
     # Penumbra isolated DSB, integrated DIRECTLY over the complement of the fine
     # square. (A difference `(total radial dose-area) - (fine-grid sum)` would be a
     # difference of two different quadratures of overlapping domains: it does not

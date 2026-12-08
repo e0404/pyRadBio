@@ -53,6 +53,7 @@ References
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 import numpy as np
 import numpy.typing as npt
@@ -114,6 +115,17 @@ def let_to_central_specific_energy_Gy(let_keV_um: float, *, radius_um: float) ->
     return energy_J / mass_kg
 
 
+def _single_event_shape(
+    z: npt.NDArray[np.float64], z_max: float, width: float
+) -> npt.NDArray[np.float64]:
+    """Unnormalised eq. (24) on ``z``: ``z`` times a Fermi edge at ``z_max``."""
+    if width > 0.0:
+        with np.errstate(over="ignore"):  # far above the edge exp overflows to inf -> 0
+            shape: npt.NDArray[np.float64] = z / (np.exp((z - z_max) / width) + 1.0)
+        return shape
+    return np.where(z <= z_max, z, 0.0)
+
+
 def single_event_density(
     *,
     let_keV_um: float,
@@ -172,18 +184,107 @@ def single_event_density(
     width = fermi_width_fraction * z_max
     # Enough headroom for the Fermi tail: it decays like exp(-(z - z_max)/c).
     upper = z_max + (10.0 * width if width > 0.0 else z_max / nodes)
-    z = np.linspace(0.0, upper, nodes)
+    z = np.linspace(0.0, upper, nodes, dtype=np.float64)
 
-    if width > 0.0:
-        density = z / (np.exp((z - z_max) / width) + 1.0)
-    else:
-        density = np.where(z <= z_max, z, 0.0)
+    density = _single_event_shape(z, z_max, width)
 
     total = float(density.sum())
     if total <= 0.0:
         raise ValueError("the single-event density integrated to zero")
     mass: npt.NDArray[np.float64] = np.asarray(density / total, dtype=np.float64)
     return np.asarray(z, dtype=np.float64), mass
+
+
+_MAX_MIXTURE_NODES: int = 1 << 20
+"""Ceiling on the common grid of [`mixed_single_event_density`][]. The grid
+keeps the cell size of the lowest-LET component out to the reach of the
+highest-LET one, so it grows with the LET ratio; beyond this ceiling the cells
+widen instead (from an LET ratio of about 256 with the default 4096 nodes).
+"""
+
+
+def mixed_single_event_density(
+    *,
+    lets_keV_um: Sequence[float],
+    event_weights: Sequence[float],
+    radius_um: float,
+    fermi_width_fraction: float = DEFAULT_FERMI_WIDTH_FRACTION,
+    nodes: int = 4096,
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """Single-event density of a field with several LETs, on one uniform grid.
+
+    Sato & Furusawa 2012 eq. (23):
+
+    ```text
+    f_1(z) = integral F_L(L) f_1(z; L) dL
+    ```
+
+    with ``F_L`` the **frequency** distribution of LET -- the share of
+    traversals, i.e. of fluence, at each LET -- and ``f_1(z; L)`` the
+    [`single_event_density`][] at that LET. For components given by dose the
+    event weight is ``D_i / L_i``.
+
+    Parameters
+    ----------
+    lets_keV_um
+        LET of each component [keV/um], ``> 0``.
+    event_weights
+        Relative number of traversals per component (``>= 0``, not all zero);
+        only the ratios matter. Components of equal LET are merged.
+    radius_um, fermi_width_fraction
+        As in [`single_event_density`][].
+    nodes
+        Grid points the lowest-LET component is resolved with. The grid keeps
+        that cell size up to the tail of the highest-LET component, capped at
+        ``2**20`` points.
+
+    Returns
+    -------
+    (z_Gy, probability_mass)
+        A uniform ``z`` grid starting at 0 and the probability mass per cell,
+        summing to 1. A single distinct LET returns exactly
+        [`single_event_density`][].
+    """
+    if len(lets_keV_um) != len(event_weights):
+        raise ValueError("lets_keV_um and event_weights must have equal length")
+    merged: dict[float, float] = {}
+    for let, weight in zip(lets_keV_um, event_weights, strict=True):
+        if not math.isfinite(weight) or weight < 0.0:
+            raise ValueError(f"event weights must be finite and >= 0, got {weight!r}")
+        if weight > 0.0:
+            merged[let] = merged.get(let, 0.0) + weight
+    if not merged:
+        raise ValueError("at least one component must carry a positive event weight")
+    if len(merged) == 1:
+        (let,) = merged
+        return single_event_density(
+            let_keV_um=let,
+            radius_um=radius_um,
+            fermi_width_fraction=fermi_width_fraction,
+            nodes=nodes,
+        )
+
+    components = [
+        single_event_density(
+            let_keV_um=let,
+            radius_um=radius_um,
+            fermi_width_fraction=fermi_width_fraction,
+            nodes=nodes,
+        )
+        for let in merged
+    ]
+    upper = max(float(z[-1]) for z, _mass in components)
+    step = min(float(z[1] - z[0]) for z, _mass in components)
+    size = min(math.ceil(upper / step) + 1, _MAX_MIXTURE_NODES)
+    grid = np.linspace(0.0, upper, size, dtype=np.float64)
+    total_weight = math.fsum(merged.values())
+    mixture = np.zeros(size, dtype=np.float64)
+    for let, weight in merged.items():
+        z_max = let_to_central_specific_energy_Gy(let, radius_um=radius_um)
+        density = _single_event_shape(grid, z_max, fermi_width_fraction * z_max)
+        mixture += (weight / total_weight) * density / float(density.sum())
+    mass: npt.NDArray[np.float64] = mixture / float(mixture.sum())
+    return grid, mass
 
 
 def multi_event_density(

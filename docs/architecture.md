@@ -58,8 +58,10 @@ Principles
   phi(E)S(E) from the model's own stopping power), and the per-family mixing
   quantities are dose-averaged over them: `(alpha, sqrt(beta))` by default,
   `z*_1D` for `MKMModel` (`_mixing_quantities` / `_lq_from_mixed`), the LET for
-  the phenomenological models. Katz, NanOx and the spectrum MKMs refuse fields
-  by overriding `_alpha_beta_field`.
+  the phenomenological models, and for the spectrum MKMs the specific-energy
+  moments each paper averages (`z*_1D` for mMKM/IMK; `z_d,D`, `z*_d,D`, `z_n,D`
+  for SMK/OSMK), i.e. the dose-weighted `d(y)`. Katz and NanOx refuse fields by
+  overriding `_alpha_beta_field`.
 
 Model interface (`models/base.py`)
 - Every family implements the same positional interface on `BiophysicalModel`:
@@ -67,6 +69,10 @@ Model interface (`models/base.py`)
   `dose_for_survival(field, S)`, `rbe_at_survival(field, S)`,
   `rbe_at_dose(field, dose_Gy)`, `reference()` and `alpha_beta_table(ions, energies)`
   (an `AlphaBetaTable` for every model). `field` is an `Ion` or a `RadiationField`.
+- `let_keV_um(ion)` is the model's own LET source (the fluence-to-dose LET of mixed
+  fields by default), so a model is itself a `StoppingPower`. Scripts invert a quoted
+  LET on the model (`energy_for_let_MeV_u(model, ...)`) and label energy axes with it,
+  never with a second stopping power.
 - The base class supplies LQ defaults. Non-LQ survival (SMK/OSMK eq. 24, Katz
   eq. 10) overrides `survival`, `dose_for_survival` and `_log_kill`; RBE then
   inverts the model's own curve. RBE is formed on the log-kill, so it stays finite

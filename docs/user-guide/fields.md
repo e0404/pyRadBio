@@ -103,7 +103,9 @@ averaged:
 | Family | Quantity dose-averaged |
 | --- | --- |
 | LEM I to IV, RMF | \( \alpha \) and \( \sqrt\beta \) (default) |
-| `MKMModel` | the saturation-corrected dose-mean specific energy \( z^*_{1D} \) (then \( \alpha = \alpha_0 + \beta_0 z^*_{1D} \)) |
+| `MKMModel`, `ModifiedMKM`, `IMKModel` | the saturation-corrected dose-mean specific energy \( z^*_{1D} \) (then \( \alpha = \alpha_0 + \beta_0 z^*_{1D} \)) |
+| `StochasticMKM`, `OSMK2021`, `OSMK2023` | the three dose-mean specific energies \( \bar z_{d,D} \), \( \bar z^*_{d,D} \), \( \bar z_{n,D} \); \( \beta \) is then a ratio of two averages, see the [MKM family](models/mkm.md#mixed-fields) |
+| `MCFMKMModel` | \( \alpha \) and \( \sqrt\beta \) (default), which for this model equals evaluating it on the dose-weighted \( d(y) \) |
 | [phenomenological models](models/phenomenological.md) | the dose-averaged LET \( \mathrm{LET}_d \), after which the model is evaluated once |
 
 ## Binned components: never at the bin centre
@@ -194,11 +196,9 @@ print(McNamara.capabilities.mixed_field, McNamara.capabilities.let_route)
 | phenomenological models (13) | yes | reduced to one \( \mathrm{LET}_d \) first |
 | Katz | no | eq. (10) is a product of two non-LQ modes, not a dose average; raises `NotImplementedError` |
 | NanOx | no | no ion route |
-| `ModifiedMKM`, `StochasticMKM`, `MCFMKMModel`, `OSMK2021`, `OSMK2023`, `IMKModel` | no | `spectrum_route=True`: take a lineal-energy spectrum \( d(y) \) directly |
+| `ModifiedMKM`, `StochasticMKM`, `MCFMKMModel`, `OSMK2021`, `OSMK2023`, `IMKModel` | yes | mix on the dose-weighted \( d(y) \), through the moments each paper averages; see the [MKM family](models/mkm.md#mixed-fields) |
 
-A model with `mixed_field=False` raises `NotImplementedError` for a mixed field. For the
-spectrum-based MKM variants the error message points to `alpha_beta_from_spectrum` with a combined
-\( d(y) \), or to `alpha_beta` on each ion component; see the [MKM family](models/mkm.md).
+A model with `mixed_field=False` raises `NotImplementedError` for a mixed field.
 
 ## Example script
 
