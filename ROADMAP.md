@@ -121,13 +121,19 @@ stopping power (`track/`), the benchmark harness, table I/O and the CLI.
   ~50 MeV/u; a distribution-shape problem that needs a track-structure
   delta-ray layer.
 - **LEM IV**, each detailed in `LEM_IV_OPEN_CHOICES.md`:
-  - fix the giant-loop lattice registration in the mean field (marginalise the
-    lattice phase) and retire the legacy 0.95 cluster-index cap with it; this
-    moves every LEM IV golden (entries 3.1, 1.1);
-  - re-derive the mean-field cluster index together with the biases that
-    compensate it: it over-clusters (0.99 / 0.31 against Pfuhl's 0.80 / 0.19)
-    (entry 2.3), and moving DSB placement to plain dose (Variant B) belongs to the
-    same job (entry 2.4);
+  - find what in the single-particle effect mapping is 2-7% low at intermediate
+    LET now that the mean field is averaged over the lattice phase: the published
+    lines are met within the golden bounds, but 6-7% under Friedrich 2012 Fig. 4's
+    approximation at LET 30-40, and one slow Fig. 3 `RBE_10` golden fails on the
+    shift, in its lower bounds on how far the full simulation sits above the line
+    (section 4, entry 3.1);
+  - only then move DSB placement to plain dose (Variant B): alone it puts the
+    mean-field cluster index on Pfuhl's anchors (0.74 / 0.19 against 0.80 / 0.19;
+    0.86 / 0.28 now) but lowers the effect further and fails four paper goldens
+    (entries 2.3, 2.4);
+  - re-score the TRiP98 comparison (`validation/trip98_lem4_rbe.py`) and the
+    cluster-index estimator ranking on the phase-averaged mean field; both were
+    measured on the earlier centred lattice;
   - replace `box_averaged_profile` with a per-loop 2-D integral or an
     orientation-aware average; it smears tracks about 2.5x too wide (entry 3.2);
   - the Friedrich 2012 Fig. 4 `beta_I` roll-off above LET ~70 is not reachable

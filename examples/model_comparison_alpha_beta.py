@@ -92,10 +92,7 @@ MODELS: list[tuple[str, str, str, object]] = [
     (r"LEM II ($D_t$=7.5)", "C1", "--", LEM2(photon=photon_cluster_refit, cell=cell)),
     (r"LEM III ($D_t$=30)", "C2", "-", LEM3(photon=photon_cluster, cell=cell)),
     (r"LEM III ($D_t$=7.5)", "C2", "--", LEM3(photon=photon_cluster_refit, cell=cell)),
-    # legacy_trip98_cluster_index_cap: the comparison spans energies below 2.206
-    # MeV/u, where C_I saturates and the uncapped default -- correct but unfitted --
-    # runs several times above the TRiP98 tables it is being shown against.
-    ("LEM IV", "C3", "-", LEM4(photon=photon, cell=cell, legacy_trip98_cluster_index_cap=0.95)),
+    ("LEM IV", "C3", "-", LEM4(photon=photon, cell=cell)),
     ("MCF MKM", "C4", "-", MCFMKMModel(alpha_ref=ALPHA_X, beta_ref=BETA_X, engine=engine)),
     ("mMKM", "0.25", "-", ModifiedMKM(alpha_ref=ALPHA_X, beta_ref=BETA_X, engine=engine)),
     # RMF is the odd one out here, deliberately: it is the only entry whose
