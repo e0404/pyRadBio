@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `field_dose_spectrum(field)` on the spectrum MKM models returns the dose-weighted mixed `d(y)` of a field.
 - `micro.multi_event.mixed_single_event_density`: the single-event specific-energy density of a field with several LETs (Sato & Furusawa 2012 eq. 23), used by the SMK `nucleus_treatment="numerical"` route on a field.
 - `LEM4.lattice_registration` (`"marginalised"`, the default, or `"centred"`) and `pyradbio table --lattice-registration`: where the giant-loop lattice sits relative to the track in the LEM IV mean-field damage pattern; `"centred"` is the earlier single lattice, kept uncapped to show its artefact.
+- `RMRModel` (`pyradbio.models.rmr`): Tobias's repair-misrepair model (Radiat. Res. 104:S77, 1985, doi:10.2307/3583515), eqs. 1-10 for an acute dose and the low-dose LQ coefficients of its Table I; one radiation quality, so not a `BiophysicalModel`.
+- `LPLModel` (`pyradbio.models.lpl`): Curtis's lethal-potentially lethal model (Radiat. Res. 106:252, 1986, doi:10.2307/3576798) at any constant dose rate and repair time, eqs. 1-24, with the protracted beta of eq. 23 through `core.protraction`; the equations follow the typesetting of its 1989 erratum (doi:10.2307/3577534); no parameter set from the paper ships yet.
+- `RMFKinetics` (`pyradbio.models.rmf`): Carlson et al. 2008's rate equations behind RMF (eqs. 7-10), with the exact acute solution; `tests/models/test_rmf_limits.py` checks that RMF reduces to RMR and to LPL in the limits Carlson states.
+- `RMFModel.carlson_beta()`, Carlson 2008 eq. 10 with the rejoinable fraction `f_R`.
+- Reference digests `RMR_Tobias1985.md` and `LPL_Curtis1986.md`, an RMR/LPL section in the user guide, and the example `examples/rmr_lpl_repair_kinetics.py`.
 
 ### Changed
 - `benchmark.inaniwa2018.reconstruct_panel`, `benchmark.inaniwa2021.model_oer` and `oer_ratios` drop their `stopping_power` argument and invert each quoted LET on the model's own stopping power; `reconstruct_panel` refuses an SMK and an MK on two different stopping powers, and a call with neither model.
@@ -30,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `validation/smk_model_paths.py` compared the impact-parameter route (library default) against `d(y)` engines on SimpleBethe, so its route difference mixed two LET(E) curves; every model now runs on the script's one stopping power. `examples/osmk_oxygen_effect.py` and `examples/smk_nucleus_stochastics.py` label their LET axes with the models' own LET instead of SimpleBethe's (carbon 30 MeV/u: 66.7 keV/um, was 66.8).
 - LEM IV tests (`test_lem4*.py`) inverted LET on SimpleBethe but scored most models on the library default (carbon LET off by -0.8% to +1.0%); the models now share the inversion's stopping power.
 - LEM IV: `RBE_alpha(LET)` no longer has a spurious local maximum near 430 keV/um and `1 - C_I` no longer collapses below 2.206 MeV/u; both came from registering the track on a giant-loop subvolume centre (`docs/references/LEM_IV_OPEN_CHOICES.md`, entry 3.1).
+- `RMFModel.carlson_alpha(rejoinable_fraction < 1)` converts Carlson's per-cell unrejoinable term to per-Gbp units (`(1 - f_R) GBP_PER_CELL Sigma`); it was a factor 6 low. `f_R = 1`, the default and Frese's form, is unchanged.
 
 ## [0.1.1] - 2026-11-09
 

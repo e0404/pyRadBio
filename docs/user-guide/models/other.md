@@ -1,12 +1,14 @@
-# RMF, Katz and NanOx
+# RMF, RMR, LPL, Katz and NanOx
 
-Three further model families sit outside the [LEM](lem.md), [MKM](mkm.md) and
-[phenomenological](phenomenological.md) groups. Each differs from the rest in what it models, and two
+Five further model families sit outside the [LEM](lem.md), [MKM](mkm.md) and
+[phenomenological](phenomenological.md) groups. Each differs from the rest in what it models, and four
 of them differ in what an "LQ model" means:
 
 | Family | Basis | LQ? | Mixed fields | Photon reference |
 | --- | --- | --- | --- | --- |
 | [`RMFModel`][pyradbio.models.rmf.model.RMFModel] | DNA double-strand-break (DSB) induction and binary misrepair | yes | yes | `PhotonParameters` you supply |
+| [`RMRModel`][pyradbio.models.rmr.model.RMRModel] | lesion repair kinetics: linear eurepair, quadratic misrepair | **no**, low-dose series only | no | none (one radiation quality) |
+| [`LPLModel`][pyradbio.models.lpl.model.LPLModel] | lethal plus potentially lethal lesions, any dose rate and repair time | **no**, low-dose series only | no | none (one radiation quality) |
 | [`KatzCellularModel`][pyradbio.models.katz.model.KatzCellularModel] | ion-kill and gamma-kill from delta-ray dose | **no**, no \( \beta \) | no | its own multi-target curve |
 | [`NanOxModel`][pyradbio.models.nanox.model.NanOxModel] | local lethal events in nanometric targets plus global events | no | no | calibration layer only |
 
@@ -110,6 +112,101 @@ and the digests
 [RMF_Carlson2008_Frese2012.md](https://github.com/e0404/pyRadBio/blob/develop/docs/references/RMF_Carlson2008_Frese2012.md)
 and
 [MCDS_SemenenkoStewart2006.md](https://github.com/e0404/pyRadBio/blob/develop/docs/references/MCDS_SemenenkoStewart2006.md).
+
+## RMR and LPL: the repair-kinetics ancestors of RMF
+
+Carlson et al. 2008 built RMF from two older kinetic models and state the limits in which it reduces
+to each. Both are implemented as dose-response models for **one radiation quality**: neither paper
+gives a usable map from an ion to its lesion yields, so they take the yields per Gy as parameters,
+have no ion route and are not `BiophysicalModel`s. Their survival is not LQ; `alpha_beta` returns the
+papers' low-dose series. Rates are per hour, dose rates in Gy/h.
+
+- [`RMRModel`][pyradbio.models.rmr.model.RMRModel], the repair-misrepair model of Tobias 1985
+  (Radiat. Res. 104:S77, doi:10.2307/3583515). An acute dose creates \( \delta D \) lesions. Linear
+  self-repair at rate \( \lambda \) is correct with probability \( \phi \) (the fidelity), and
+  pairwise repair at rate \( \kappa \) is a misrepair, viable with probability \( \psi \). Survival
+  after a repair time \( t \) is eq. (10) of the paper.
+- [`LPLModel`][pyradbio.models.lpl.model.LPLModel], the lethal-potentially lethal model of
+  Curtis 1986 (Radiat. Res. 106:252, doi:10.2307/3576798). Lethal lesions (\( \eta_L \) per Gy)
+  and potentially lethal ones (\( \eta_{PL} \) per Gy) form at any constant dose rate; the latter are
+  repaired (\( \epsilon_{PL} \)), misrepaired pairwise (\( \epsilon_{2PL} \)), or fixed when the
+  repair time runs out (eq. 13).
+
+```python
+import math
+
+from pyradbio.models.lpl import LPLModel
+from pyradbio.models.rmr import RMRModel
+
+# Illustrative parameter values, not a published fit.
+rmr = RMRModel(
+    lesion_yield_per_Gy=1.6,
+    linear_repair_rate_per_h=1.3,
+    quadratic_repair_rate_per_h=0.05,
+    fidelity=0.9,
+)
+print(rmr.survival(4.0))  # complete repair
+print(rmr.survival(4.0, repair_time_h=1.0))  # repair stopped after 1 h
+print(rmr.alpha_beta())  # Tobias 1985 Table I, low-dose series
+
+lpl = LPLModel(
+    lethal_yield_per_Gy=0.15,
+    potentially_lethal_yield_per_Gy=0.6,
+    repair_rate_per_h=0.5,
+    binary_misrepair_rate_per_h=0.05,
+)
+print(lpl.survival(10.0))  # acute dose, delayed plating
+print(lpl.survival(10.0, dose_rate_Gy_per_h=1.0))  # the same dose over 10 h
+print(lpl.survival(10.0, repair_time_h=2.0))  # remaining lesions fixed after 2 h
+print(lpl.alpha_beta(repair_time_h=math.inf, duration_h=10.0))  # eq. (23)
+```
+
+For a protracted exposure, the LPL \( \beta \) of eq. (23) carries the Lea-Catcheside factor
+\( G(T) \) at the repair rate \( \epsilon_{PL} \), and `LPLModel` evaluates it with the time axis
+of [`pyradbio.core.protraction`][pyradbio.core.protraction].
+
+!!! note "No LPL parameter set ships"
+    The equations follow the typesetting of the paper's erratum (Radiat. Res. 119:584, 1989,
+    doi:10.2307/3577534) and are each checked against the paper's own differential equations.
+    No coefficient from the paper is bundled yet, so you supply the four parameters yourself.
+
+The limits are available as tests. [`RMFKinetics`][pyradbio.models.rmf.kinetics.RMFKinetics]
+holds Carlson's rate constants behind RMF's two tissue parameters (eqs. 7 to 10 of the paper). With
+DSB fixation off, all DSBs rejoinable and intratrack pairing negligible it reproduces `RMRModel`;
+with intratrack pairing negligible, no lethal single-DSB misrepair, no fixation and every exchange
+lethal it reproduces `LPLModel`. The correspondence is \( \delta = \Sigma \) and
+\( 1 - \phi = \theta \) for RMR, and \( \eta_L = (1 - f_R)\Sigma \), \( \eta_{PL} = f_R\Sigma \)
+for LPL:
+
+```python
+from pyradbio.models.rmf import RMFKinetics
+
+sigma = 40.0  # DSBs per Gy per cell
+lpl_limit = RMFKinetics(
+    repair_rate_per_h=0.5,
+    binary_misrepair_rate_per_h=0.02,
+    misrepair_probability=0.3,
+    lethal_misrepair_probability=0.0,  # phi = 0
+    lethal_exchange_fraction=1.0,  # gamma = 1
+    rejoinable_fraction=0.8,
+)
+lpl_equivalent = LPLModel(
+    lethal_yield_per_Gy=0.2 * sigma,
+    potentially_lethal_yield_per_Gy=0.8 * sigma,
+    repair_rate_per_h=0.5,
+    binary_misrepair_rate_per_h=0.02,
+)
+print(lpl_limit.log_kill_acute(1.0, dsb_per_Gy=sigma, z_F_Gy=0.0))
+print(lpl_equivalent.log_kill(1.0))  # the same number
+```
+
+Example:
+[`rmr_lpl_repair_kinetics.py`](https://github.com/e0404/pyRadBio/blob/develop/examples/rmr_lpl_repair_kinetics.py).
+
+Further reading: the digests
+[RMR_Tobias1985.md](https://github.com/e0404/pyRadBio/blob/develop/docs/references/RMR_Tobias1985.md)
+and
+[LPL_Curtis1986.md](https://github.com/e0404/pyRadBio/blob/develop/docs/references/LPL_Curtis1986.md).
 
 ## Katz cellular track-structure model
 

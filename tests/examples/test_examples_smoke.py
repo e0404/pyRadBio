@@ -54,6 +54,7 @@ _EXAMPLE_SET = frozenset(
         "phenomenological_rbe_models",
         "radial_dose_profiles",
         "rmf_dsb_and_binary_misrepair",
+        "rmr_lpl_repair_kinetics",
         "smk_nucleus_stochastics",
         "survival_and_rbe",
         "water_stopping_power",
