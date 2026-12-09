@@ -23,8 +23,9 @@ from pyradbio.core.protraction import DoseSchedule, lea_catcheside_g, repair_hal
 from pyradbio.models.base import ModelCapabilities
 from pyradbio.models.lpl import LPLLesions, LPLModel
 
-# An illustrative parameter set (not from the paper): lesions per Gy per cell and
-# rates per hour.
+# An illustrative parameter set, lesions per Gy per cell and rates per hour. It has
+# the magnitudes of the Ehrlich ascites set recorded in LPL_Curtis1986.md, but no
+# test here compares against a number printed for those cells.
 ETA_L, ETA_PL, EPS_PL, EPS_2PL = 0.2, 1.1, 0.5, 0.05
 
 
@@ -264,6 +265,14 @@ class TestLinearQuadratic:
         only a survival statement for ``t_r -> inf``."""
         with pytest.raises(ValueError, match="repair_time_h"):
             model().alpha_beta(repair_time_h=2.0, duration_h=1.0)
+
+    def test_lq_dose_limit_is_infinite_without_repair_time(self) -> None:
+        """At ``t_r = 0`` nothing is repaired or misrepaired: ``-ln S`` is exactly linear."""
+        m = model()
+        assert m.lq_dose_limit_Gy(repair_time_h=0.0) == math.inf
+        lq = m.alpha_beta(repair_time_h=0.0)
+        assert lq.beta == 0.0
+        assert m.log_kill(30.0, repair_time_h=0.0) == pytest.approx(lq.alpha * 30.0, rel=1e-12)
 
     def test_thresholds_are_the_printed_expressions(self) -> None:
         m = model()

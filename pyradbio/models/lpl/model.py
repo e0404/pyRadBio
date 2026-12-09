@@ -142,8 +142,15 @@ class LPLModel:
         return 0.5 * self.low_dose_rate_threshold_Gy_per_h
 
     def lq_dose_limit_Gy(self, *, repair_time_h: float = math.inf) -> float:
-        """Eqs. (20)-(21) need ``D << 3 eps / [2 eta_PL (1 - e^{-eps_PL t_r})]``."""
+        """Eqs. (20)-(21) need ``D << 3 eps / [2 eta_PL (1 - e^{-eps_PL t_r})]``.
+
+        ``inf`` for ``repair_time_h = 0``: with no repair time ``-ln S`` is exactly
+        linear in dose (``beta = 0``), so the LQ form has no dose limit.
+        """
+        _check(0.0, 1.0, repair_time_h)
         fixed = -math.expm1(-self.repair_rate_per_h * repair_time_h)
+        if fixed == 0.0:
+            return math.inf
         return 3.0 * self.epsilon / (2.0 * self.potentially_lethal_yield_per_Gy * fixed)
 
     def lesions_at_end_of_exposure(
