@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+- `publish.yml` creates the GitHub release for a `vX.Y.Z` tag after the PyPI upload, with the tag's CHANGELOG section as its text and the sdist and wheel attached; a tag without a CHANGELOG section fails before the upload.
+
 ## [0.1.1] - 2026-11-09
 
 ### Added
