@@ -47,8 +47,10 @@ CHANGELOG check.
    links), as a `chore(release): X.Y.Z` commit.
 4. Merge the pull request.
 5. Tag the merge commit on `main` as `vX.Y.Z` and push the tag. The `Publish`
-   workflow checks that the tag matches `pyproject.toml` and uploads the release
-   to PyPI; wait for it to succeed.
+   workflow checks that the tag matches `pyproject.toml` and that `CHANGELOG.md`
+   has an `[X.Y.Z]` section, uploads the release to PyPI, and then creates the
+   GitHub release with that section as its text and the sdist and wheel
+   attached (Zenodo archives the GitHub release). Wait for it to succeed.
 6. Merge `main` back into `develop`.
 
 ## Data and references

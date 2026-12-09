@@ -3,6 +3,8 @@ name: Publish
 # Builds the sdist and the wheel, so that broken packaging shows up in the pull request. A
 # release tag vX.Y.Z uploads them to PyPI with trusted publishing, so no token is stored here:
 # pypi.org names this workflow file and the environment "pypi" as the trusted publisher.
+# After the upload, the tag becomes a GitHub release with the tag's CHANGELOG section as its
+# text and the same sdist and wheel attached; the release is what Zenodo archives.
 # Pre-release tags are not uploaded.
 
 on:
@@ -51,10 +53,33 @@ jobs:
             exit 1
           fi
 
+      # Before the upload, so that a tag without a CHANGELOG section never reaches PyPI.
+      - name: Extract the CHANGELOG section of the tag
+        if: github.ref_type == 'tag'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v head="## [$version]" '
+            index($0, head) == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found && /^\[[^]]+\]: / { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::CHANGELOG.md has no [$version] section"
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: release-notes
+          path: release-notes.md
           retention-days: 7
 
   pypi:
@@ -75,3 +100,30 @@ jobs:
 
       - name: Upload to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    needs: pypi
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Release ${GITHUB_REF_NAME#v}" \
+            --notes-file release-notes.md

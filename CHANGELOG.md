@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `RMFKinetics` (`pyradbio.models.rmf`): Carlson et al. 2008's rate equations behind RMF (eqs. 7-10), with the exact acute solution; `tests/models/test_rmf_limits.py` checks that RMF reduces to RMR and to LPL in the limits Carlson states.
 - `RMFModel.carlson_beta()`, Carlson 2008 eq. 10 with the rejoinable fraction `f_R`.
 - Reference digests `RMR_Tobias1985.md` and `LPL_Curtis1986.md`, an RMR/LPL section in the user guide, and the example `examples/rmr_lpl_repair_kinetics.py`.
+- `publish.yml` creates the GitHub release for a `vX.Y.Z` tag after the PyPI upload, with the tag's CHANGELOG section as its text and the sdist and wheel attached; a tag without a CHANGELOG section fails before the upload.
 
 ### Changed
 - `benchmark.inaniwa2018.reconstruct_panel`, `benchmark.inaniwa2021.model_oer` and `oer_ratios` drop their `stopping_power` argument and invert each quoted LET on the model's own stopping power; `reconstruct_panel` refuses an SMK and an MK on two different stopping powers, and a call with neither model.
