@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `LPLModel` (`pyradbio.models.lpl`): Curtis's lethal-potentially lethal model (Radiat. Res. 106:252, 1986, doi:10.2307/3576798) at any constant dose rate and repair time, eqs. 1-24, with the protracted beta of eq. 23 through `core.protraction`; the equations follow the typesetting of its 1989 erratum (doi:10.2307/3577534); no parameter set from the paper ships yet.
 - `RMFKinetics` (`pyradbio.models.rmf`): Carlson et al. 2008's rate equations behind RMF (eqs. 7-10), with the exact acute solution; `tests/models/test_rmf_limits.py` checks that RMF reduces to RMR and to LPL in the limits Carlson states.
 - `RMFModel.carlson_beta()`, Carlson 2008 eq. 10 with the rejoinable fraction `f_R`.
-- Reference digests `RMR_Tobias1985.md` and `LPL_Curtis1986.md`, and an RMR/LPL section in the user guide.
+- Reference digests `RMR_Tobias1985.md` and `LPL_Curtis1986.md`, an RMR/LPL section in the user guide, and the example `examples/rmr_lpl_repair_kinetics.py`.
 
 ### Changed
 - `benchmark.inaniwa2018.reconstruct_panel`, `benchmark.inaniwa2021.model_oer` and `oer_ratios` drop their `stopping_power` argument and invert each quoted LET on the model's own stopping power; `reconstruct_panel` refuses an SMK and an MK on two different stopping powers, and a call with neither model.

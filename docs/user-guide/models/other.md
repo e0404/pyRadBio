@@ -200,6 +200,9 @@ print(lpl_limit.log_kill_acute(1.0, dsb_per_Gy=sigma, z_F_Gy=0.0))
 print(lpl_equivalent.log_kill(1.0))  # the same number
 ```
 
+Example:
+[`rmr_lpl_repair_kinetics.py`](https://github.com/e0404/pyRadBio/blob/develop/examples/rmr_lpl_repair_kinetics.py).
+
 Further reading: the digests
 [RMR_Tobias1985.md](https://github.com/e0404/pyRadBio/blob/develop/docs/references/RMR_Tobias1985.md)
 and
