@@ -96,10 +96,10 @@ def test_family_capabilities() -> None:
     assert MKMModel.capabilities == full
     assert RMFModel.capabilities == full
     assert McNamara.capabilities == ModelCapabilities(let_route=True)
-    spectrum = ModelCapabilities(mixed_field=False, spectrum_route=True)
+    spectrum = ModelCapabilities(spectrum_route=True)
     for cls in (MCFMKMModel, ModifiedMKM, IMKModel):
         assert cls.capabilities == spectrum
-    smk = ModelCapabilities(mixed_field=False, lq_exact=False, spectrum_route=True)
+    smk = ModelCapabilities(lq_exact=False, spectrum_route=True)
     assert StochasticMKM.capabilities == smk
     assert OSMK2021.capabilities == smk
     assert KatzCellularModel.capabilities == ModelCapabilities(mixed_field=False, lq_exact=False)
@@ -235,18 +235,19 @@ def test_smk_rbe_inverts_its_own_non_lq_survival() -> None:
     )
 
 
-def test_spectrum_models_refuse_fields_on_every_entry_point() -> None:
+def test_spectrum_models_accept_fields_on_every_entry_point() -> None:
+    """A one-ion field is that ion (mixing rules: test_spectrum_mixed_fields.py)."""
     from pyradbio.models.mkm import StochasticMKM
 
     smk = StochasticMKM.hsg_inaniwa2018()
     field = RadiationField(components=(SpectrumComponent(ion=CARBON, dose_Gy=1.0),))
-    for call in (
-        lambda: smk.survival(field, 1.0),
-        lambda: smk.dose_for_survival(field, 0.1),
-        lambda: smk.rbe_at_survival(field, 0.1),
-    ):
-        with pytest.raises(NotImplementedError):
-            call()
+    assert smk.survival(field, 1.0) == pytest.approx(smk.survival(CARBON, 1.0), rel=1e-12)
+    assert smk.dose_for_survival(field, 0.1) == pytest.approx(
+        smk.dose_for_survival(CARBON, 0.1), rel=1e-12
+    )
+    assert smk.rbe_at_survival(field, 0.1) == pytest.approx(
+        smk.rbe_at_survival(CARBON, 0.1), rel=1e-12
+    )
 
 
 def test_osmk_po2_is_a_keyword_on_every_entry_point() -> None:
@@ -315,3 +316,111 @@ def test_presets_refuse_a_subclass_they_were_not_fitted_for() -> None:
         IMKModel.hsg_mk_inaniwa2018()
     with pytest.raises(TypeError, match="call it on StochasticMKM"):
         OSMK2021.hsg_inaniwa2018()
+
+
+# ---- the model's own LET source -----------------------------------------------
+
+
+class _ScaledStoppingPower:
+    """The library default x 1.1: a LET source no model would pick by accident."""
+
+    def let_keV_um(self, ion: Ion) -> float:
+        from pyradbio.track.stopping_power import default_stopping_power
+
+        return 1.1 * default_stopping_power().let_keV_um(ion)
+
+
+def _family_model(name: str, **kw: object) -> BiophysicalModel:
+    """One model per family that carries a stopping power; ``kw`` is
+    ``stopping_power=...`` or nothing (the family's default)."""
+    from pyradbio.models.katz import KatzCellularModel
+    from pyradbio.models.lem.lem4 import LEM4
+    from pyradbio.models.mkm import (
+        OSMK2021,
+        IMKModel,
+        MCFMKMModel,
+        MKMModel,
+        ModifiedMKM,
+        NativeMKMBackend,
+        StochasticMKM,
+    )
+    from pyradbio.models.phenomenological import McNamara
+    from pyradbio.models.rmf import RMFModel
+
+    photon = PhotonParameters(alpha_x=0.1, beta_x=0.05, D_t=30.0)
+    if name == "LEM4":
+        return LEM4(photon=photon, cell=CellTarget(5.0), **kw)  # type: ignore[arg-type]
+    if name == "MKMModel":
+        return MKMModel(backend=NativeMKMBackend(**kw))  # type: ignore[arg-type]
+    if name == "MCFMKMModel":
+        return MCFMKMModel(nucleus_radius_um=4.0, **kw)  # type: ignore[arg-type]
+    if name == "ModifiedMKM":
+        return ModifiedMKM(**kw)  # type: ignore[arg-type]
+    if name == "StochasticMKM":
+        return StochasticMKM.hsg_inaniwa2018(**kw)
+    if name == "OSMK2021":
+        return OSMK2021.hsg_inaniwa2021(**kw)
+    if name == "IMKModel":
+        return IMKModel.hsg_matsuya2025(**kw)
+    if name == "RMFModel":
+        return RMFModel.v79_furusawa2000(**kw)
+    if name == "McNamara":
+        return McNamara(photon=photon, **kw)  # type: ignore[arg-type]
+    assert name == "Katz"
+    katz = KatzCellularModel.chinese_hamster_skarsgard1967()
+    return katz.with_stopping_power(kw["stopping_power"]) if kw else katz  # type: ignore[arg-type]
+
+
+FAMILIES_WITH_A_STOPPING_POWER = (
+    "LEM4",
+    "MKMModel",
+    "MCFMKMModel",
+    "ModifiedMKM",
+    "StochasticMKM",
+    "OSMK2021",
+    "IMKModel",
+    "RMFModel",
+    "McNamara",
+    "Katz",
+)
+
+
+@pytest.mark.parametrize("name", FAMILIES_WITH_A_STOPPING_POWER)
+def test_let_keV_um_is_the_models_own_stopping_power(name: str) -> None:
+    """``model.let_keV_um`` reads the stopping power the model was built on, and the
+    library default when it was built on none (the phenomenological family has no
+    default and says so)."""
+    from pyradbio.track.stopping_power import default_stopping_power
+
+    scaled = _ScaledStoppingPower()
+    assert _family_model(name, stopping_power=scaled).let_keV_um(CARBON) == scaled.let_keV_um(
+        CARBON
+    )
+    if name == "McNamara":
+        with pytest.raises(ValueError, match="needs a stopping_power"):
+            _family_model(name).let_keV_um(CARBON)
+        return
+    default = default_stopping_power().let_keV_um(CARBON)
+    assert _family_model(name).let_keV_um(CARBON) == default
+
+
+def test_a_model_inverts_a_let_on_its_own_stopping_power() -> None:
+    """A model is a ``StoppingPower``: the energy it is run at for a quoted LET comes
+    off its own ``LET(E)``, so the two cannot drift apart."""
+    from pyradbio.models.mkm import StochasticMKM
+    from pyradbio.track.stopping_power import energy_for_let_MeV_u
+
+    model = StochasticMKM.hsg_inaniwa2018(stopping_power=_ScaledStoppingPower())
+    energy = energy_for_let_MeV_u(model, 6, 12, 100.0)
+    assert model.let_keV_um(Ion(6, 12, energy)) == pytest.approx(100.0, rel=1e-10)
+
+
+def test_a_model_without_a_stopping_power_says_so() -> None:
+    class _NoLet(BiophysicalModel):
+        capabilities = ModelCapabilities()
+
+        def _alpha_beta_ion(self, ion: Ion) -> LQParameters:
+            return LQParameters(alpha=0.1, beta=0.05)
+
+    with pytest.raises(NotImplementedError, match="no stopping power of its own"):
+        _NoLet().let_keV_um(CARBON)

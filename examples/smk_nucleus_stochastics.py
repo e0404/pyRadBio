@@ -44,7 +44,6 @@ from pyradbio.core.lq import dose_for_survival
 from pyradbio.core.radiation import Ion
 from pyradbio.models.mkm.spectrum_models import ModifiedMKM, StochasticMKM
 from pyradbio.plotting import figures_dir, save_figure
-from pyradbio.track.stopping_power import SimpleBetheStoppingPower
 
 FIGURES = figures_dir(globals().get("__file__"))
 
@@ -55,10 +54,11 @@ smk_sphere = StochasticMKM.hsg_inaniwa2018(site_geometry="sphere")  # for panel 
 R_D, R_N = smk.domain_radius_um, smk.nucleus_radius_um
 # mMKM for contrast, on its own (Kase-geometric) footing at the same domain size
 mmkm = ModifiedMKM(domain_radius_um=R_D, nucleus_radius_um=4.3)
-sp = SimpleBetheStoppingPower()
 
 ions = {e: Ion(6, 12, e) for e in ENERGIES}
-lets = {e: sp.let_keV_um(ions[e]) for e in ENERGIES}
+# LET off the SMK's own stopping power (the library default, as for the mMKM), so
+# the LET axis is the LET(E) the models score.
+lets = {e: smk.let_keV_um(ions[e]) for e in ENERGIES}
 
 # %% [markdown]
 # ## The numbers behind the panels

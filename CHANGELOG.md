@@ -7,7 +7,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased]
 
 ### Added
+- `BiophysicalModel.let_keV_um(ion)`: the LET a model scores an ion with, from its own stopping power (the spectrum MKMs and Katz resolve their `stopping_power` field; the others reuse their mixed-field LET). A model is therefore a `StoppingPower`, so `energy_for_let_MeV_u(model, Z, A, let)` inverts a published LET on the same LET(E) the model runs on.
+- Mixed radiation fields for the spectrum MKM models: `ModifiedMKM`, `MCFMKMModel`, `StochasticMKM`, `OSMK2021`, `OSMK2023` and `IMKModel` take a `RadiationField` on `alpha_beta`, `survival`, `dose_for_survival`, `rbe_at_survival` and `rbe_at_dose` (with `pO2_mmHg` for OSMK and `schedule` for IMK), binned components integrated on the energy sub-grid; `capabilities.mixed_field` is now true for all six.
+- The field is mixed on its dose-weighted `d(y)`, in the form each paper prints: dose-averaged `z*_1D` for mMKM and IMK (Inaniwa 2010 eq. 8); dose-averaged `z_d,D`, `z*_d,D` and `z_n,D` for SMK (Inaniwa & Kanematsu 2018 eqs. 27-31) and OSMK (Inaniwa 2021 eqs. 21-24, `R` at the field's `z_d,D`); dose-averaged `alpha` and `sqrt(beta)` for MCF MKM (Hartzell 2025 eq. 5).
+- `field_dose_spectrum(field)` on the spectrum MKM models returns the dose-weighted mixed `d(y)` of a field.
+- `micro.multi_event.mixed_single_event_density`: the single-event specific-energy density of a field with several LETs (Sato & Furusawa 2012 eq. 23), used by the SMK `nucleus_treatment="numerical"` route on a field.
+- `LEM4.lattice_registration` (`"marginalised"`, the default, or `"centred"`) and `pyradbio table --lattice-registration`: where the giant-loop lattice sits relative to the track in the LEM IV mean-field damage pattern; `"centred"` is the earlier single lattice, kept uncapped to show its artefact.
+- `RMRModel` (`pyradbio.models.rmr`): Tobias's repair-misrepair model (Radiat. Res. 104:S77, 1985, doi:10.2307/3583515), eqs. 1-10 for an acute dose and the low-dose LQ coefficients of its Table I; one radiation quality, so not a `BiophysicalModel`.
+- `LPLModel` (`pyradbio.models.lpl`): Curtis's lethal-potentially lethal model (Radiat. Res. 106:252, 1986, doi:10.2307/3576798) at any constant dose rate and repair time, eqs. 1-24, with the protracted beta of eq. 23 through `core.protraction`; the equations follow the typesetting of its 1989 erratum (doi:10.2307/3577534); no parameter set from the paper ships yet.
+- `RMFKinetics` (`pyradbio.models.rmf`): Carlson et al. 2008's rate equations behind RMF (eqs. 7-10), with the exact acute solution; `tests/models/test_rmf_limits.py` checks that RMF reduces to RMR and to LPL in the limits Carlson states.
+- `RMFModel.carlson_beta()`, Carlson 2008 eq. 10 with the rejoinable fraction `f_R`.
+- Reference digests `RMR_Tobias1985.md` and `LPL_Curtis1986.md`, an RMR/LPL section in the user guide, and the example `examples/rmr_lpl_repair_kinetics.py`.
 - `publish.yml` creates the GitHub release for a `vX.Y.Z` tag after the PyPI upload, with the tag's CHANGELOG section as its text and the sdist and wheel attached; a tag without a CHANGELOG section fails before the upload.
+
+### Changed
+- `benchmark.inaniwa2018.reconstruct_panel`, `benchmark.inaniwa2021.model_oer` and `oer_ratios` drop their `stopping_power` argument and invert each quoted LET on the model's own stopping power; `reconstruct_panel` refuses an SMK and an MK on two different stopping powers, and a call with neither model.
+- `sk1997_z_slope.csv` records the stopping power of every row in a new `stopping_power` column, `scripts/lem1_mc_reference.py z-slope` gains `--stopping-power` (default `ns1970`), and its fingerprint is taken at that stopping power; six of the eight points were regenerated on `ns1970`, proton 50 and 200 MeV/u keep their old rows marked `unrecorded`.
+- `StochasticMKM.survival_valid_to_Gy`, `StochasticMKM.nucleus_single_event_density` and `oer_at_survival` of the OSMK models accept a `RadiationField` as well as an `Ion`; their first parameter is renamed from `ion` to `field`.
+- LEM IV numbers move: the mean-field damage pattern is averaged over the giant-loop lattice phase instead of placing the track on a subvolume centre, so every single-particle `alpha_I` (and the slope-matched `beta_I`) changes, typically by 0 to -7% (largest, -5 to -7%, where the core loop holds about one DSB, e.g. carbon at 30-80 MeV/u or protons at 2-3 MeV/u), by up to +4% for neon at 3-10 MeV/u, and in the worst case by -22% for carbon and neon over 0.5-2.5 MeV/u (the band of the old spurious maximum); the carbon `RBE_alpha` peak moves by about -0.5%.
+- LEM IV: the paper goldens (Friedrich 2012 Figs. 3 and 4, Elsasser 2010 Figs. 4a and 4b), `validation/lem4_elsasser2010_friedrich2012.py` and `examples/model_comparison_alpha_beta.py` run on the uncapped default at unchanged tolerances (against the earlier capped configuration the low-energy carbon `alpha_I` changes by -5% to +11%).
+
+### Removed
+- `LEM4.legacy_trip98_cluster_index_cap` and `pyradbio table --cluster-index-cap`: the 0.95 cluster-index cap was in no paper and tuned on the TRiP98 carbon curves, and nothing needs it once the lattice phase is marginalised; tables computed under it are reproducible only with 0.1.1 or earlier.
+
+### Fixed
+- `validation/smk_inaniwa2018.py` (Figs. 2-3) and `validation/osmk_inaniwa2021.py` inverted LET on `SimpleBetheStoppingPower` and ran the models on the library default; Figs. 2-3 now run the models on SimpleBethe as their goldens do (HSG MK `D_10` ratio range 0.997-1.008 in `SMK_Inaniwa2018.md` corrected to 0.993-1.011), the OSMK script on the default as its goldens do.
+- `benchmark.matsuya2025.microdosimetry_routes` builds all four IMK routes on the caller's `stopping_power` (the two impact-parameter routes ran on the library default while the LET inversion used the caller's), and the IMK goldens build their models on the SimpleBethe that places their ions; `z*_1D` vs the paper's anchors at LET 13/46/80/100 moves from -29.3/+15.2/+30.5/+6.0% to -29.9/+15.3/+31.2/+6.7% (disk) and -5.7/+39.2/+45.9/+13.4% to -6.4/+39.3/+46.6/+14.0% (sphere), exactly the values the goldens pin.
+- `validation/smk_model_paths.py` compared the impact-parameter route (library default) against `d(y)` engines on SimpleBethe, so its route difference mixed two LET(E) curves; every model now runs on the script's one stopping power. `examples/osmk_oxygen_effect.py` and `examples/smk_nucleus_stochastics.py` label their LET axes with the models' own LET instead of SimpleBethe's (carbon 30 MeV/u: 66.7 keV/um, was 66.8).
+- LEM IV tests (`test_lem4*.py`) inverted LET on SimpleBethe but scored most models on the library default (carbon LET off by -0.8% to +1.0%); the models now share the inversion's stopping power.
+- LEM IV: `RBE_alpha(LET)` no longer has a spurious local maximum near 430 keV/um and `1 - C_I` no longer collapses below 2.206 MeV/u; both came from registering the track on a giant-loop subvolume centre (`docs/references/LEM_IV_OPEN_CHOICES.md`, entry 3.1).
+- `RMFModel.carlson_alpha(rejoinable_fraction < 1)` converts Carlson's per-cell unrejoinable term to per-Gbp units (`(1 - f_R) GBP_PER_CELL Sigma`); it was a factor 6 low. `f_R = 1`, the default and Frese's form, is unchanged.
 
 ## [0.1.1] - 2026-11-09
 

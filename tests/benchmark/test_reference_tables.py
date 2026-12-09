@@ -403,14 +403,7 @@ def test_lem4_tracks_trip_rbe_in_high_energy_tail() -> None:
     ~3 -- it does not pin the low-energy magnitude.
     """
     table = rt.load_trip_lem4("chordoma_lemIV.rbe")
-    # Legacy-capped: the assertion sweeps the *whole* table, including energies
-    # below 2.206 MeV/u, where the uncapped default is well posed but far above
-    # the table. The claim under test is about the high-energy tail.
-    lem = LEM4(
-        photon=_photon(table),
-        cell=CellTarget(table.r_nucleus_um),
-        legacy_trip98_cluster_index_cap=0.95,
-    )
+    lem = LEM4(photon=_photon(table), cell=CellTarget(table.r_nucleus_um))
     carbon = table.curve(6, 12)
 
     # Runs across the whole table: finite, positive RBE_alpha everywhere.

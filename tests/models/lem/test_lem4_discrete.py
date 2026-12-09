@@ -40,7 +40,8 @@ _SP = SimpleBetheStoppingPower()
 
 
 def _carbon_for_let(let_keV_um: float) -> Ion:
-    """Carbon-12 whose water LET equals ``let_keV_um``."""
+    """Carbon-12 whose water LET equals ``let_keV_um`` on ``_SP`` (every model scored
+    at it is built on ``_SP`` too: one stopping power per model run)."""
     energy = float(brentq(lambda e: _SP.let_keV_um(Ion(6, 12, e)) - let_keV_um, 1.6, 600.0))
     return Ion(6, 12, energy)
 
@@ -172,12 +173,14 @@ def test_discrete_mean_counts_equals_the_continuum_density() -> None:
     This is why the discrete engine does not recover the Fig. 4 enhancement
     roll-off. Pinned here so the approach is not re-attempted.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb")
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb", stopping_power=_SP)
     doses = lem.fit_doses_Gy(_DISCRETE_DOSE_FRACTIONS)
     for let in (30.0, 70.0, 100.0):
         ion = _carbon_for_let(let)
         discrete = lem.discrete_dsb_lethal_events(ion, doses, convention="mean_counts")
-        continuum = LEM4(photon=FIG4, cell=FIG4_CELL).local_dose_lethal_events(ion, doses)
+        continuum = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP).local_dose_lethal_events(
+            ion, doses
+        )
         assert np.allclose(discrete, continuum, rtol=0.04), (let, discrete, continuum)
         b_d = _localdose.lq_coefficients(doses, discrete)[1]
         b_c = _localdose.lq_coefficients(doses, continuum)[1]
@@ -197,11 +200,11 @@ def test_poisson_track_weights_cover_the_distribution() -> None:
 def test_discrete_beta_model_validation_and_routing(monkeypatch: pytest.MonkeyPatch) -> None:
     """``beta_model="discrete_dsb"`` supplies only ``beta``; ``alpha_I`` is untouched."""
     with pytest.raises(ValueError, match="discrete_convention"):
-        LEM4(photon=FIG4, cell=FIG4_CELL, discrete_convention="both")  # type: ignore[arg-type]
+        LEM4(photon=FIG4, cell=FIG4_CELL, discrete_convention="both", stopping_power=_SP)  # type: ignore[arg-type]
     ion = _carbon_for_let(120.0)
     monkeypatch.setattr(LEM4, "discrete_dsb_beta", lambda self, i: 0.0177)
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb")
-    reference = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="slope_matching")
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb", stopping_power=_SP)
+    reference = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="slope_matching", stopping_power=_SP)
     lq = lem.alpha_beta(ion)
     assert lq.beta == pytest.approx(0.0177)
     assert lq.alpha == pytest.approx(reference.alpha_beta(ion).alpha)
@@ -236,9 +239,13 @@ def test_stochastic_survival_lowers_the_effect_and_converges_at_low_let() -> Non
     at LET 100, 0.0063 at 130) as deep-overkill convexity re-enters -- which is real,
     and is exactly what the ``local_dose`` B2 correction drops.
     """
-    mean = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb")
+    mean = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb", stopping_power=_SP)
     stoch = LEM4(
-        photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb", discrete_survival="stochastic"
+        photon=FIG4,
+        cell=FIG4_CELL,
+        beta_model="discrete_dsb",
+        discrete_survival="stochastic",
+        stopping_power=_SP,
     )
     doses = stoch.fit_doses_Gy(_DISCRETE_DOSE_FRACTIONS)
     for let in (10.0, 55.0, 130.0):
@@ -294,7 +301,9 @@ def test_stochastic_survival_does_not_rescue_the_discrete_engine() -> None:
         "fig4_hypothetical_vs_let", series="full_simulation", variant="alpha"
     )
     lets = (10.0, 20.0, 30.0, 45.0, 70.0, 100.0, 130.0)
-    doses = LEM4(photon=FIG4, cell=FIG4_CELL).fit_doses_Gy(_DISCRETE_DOSE_FRACTIONS)
+    doses = LEM4(photon=FIG4, cell=FIG4_CELL, stopping_power=_SP).fit_doses_Gy(
+        _DISCRETE_DOSE_FRACTIONS
+    )
     out = {}
     for tag, survival in (("mean", "mean_effect"), ("stoch", "stochastic")):
         lem = LEM4(
@@ -302,6 +311,7 @@ def test_stochastic_survival_does_not_rescue_the_discrete_engine() -> None:
             cell=FIG4_CELL,
             beta_model="discrete_dsb",
             discrete_survival=survival,  # type: ignore[arg-type]
+            stopping_power=_SP,
         )
         fits = [
             _localdose.lq_coefficients(
@@ -350,7 +360,7 @@ def test_discrete_engine_recovers_the_photon_limit() -> None:
     proportional to the background fraction ``1 - f_ret`` (the ratio scatters over
     2.7-12.8%), so it is left as a measured residual rather than an explained one.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb")
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb", stopping_power=_SP)
     assert lem.discrete_dsb_beta(_carbon_for_let(10.0)) == pytest.approx(FIG4.beta_x, rel=0.06)
 
 
@@ -368,7 +378,7 @@ def test_discrete_engine_uses_no_domain_extension() -> None:
     opposite failure: it destroys the low-LET photon limit. Both are asserted so
     neither pathology can return unnoticed.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb")
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb", stopping_power=_SP)
     ion = _carbon_for_let(20.0)
     setup = lem._discrete_setup(ion)
     r_eff = FIG4_CELL.effective_nucleus_radius_um()
@@ -394,7 +404,7 @@ def test_discrete_cluster_index_slope_stays_at_the_photon_rate() -> None:
     completely different computational route (FFT disk-convolution, conditioning
     on track number), which is what makes it a real cross-check.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb")
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb", stopping_power=_SP)
     doses = lem.fit_doses_Gy(_DISCRETE_DOSE_FRACTIONS)
     for let in (20.0, 55.0, 100.0):
         setup = lem._discrete_setup(_carbon_for_let(let))
@@ -421,7 +431,7 @@ def test_golden_lem4_discrete_dsb_against_friedrich2012_fig4() -> None:
     production engine rather than as a replacement -- see
     docs/references/LEM_IV_Friedrich2012.md.
     """
-    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb")
+    lem = LEM4(photon=FIG4, cell=FIG4_CELL, beta_model="discrete_dsb", stopping_power=_SP)
     beta_curve = f12.get_curve("fig4_hypothetical_vs_let", series="full_simulation", variant="beta")
     alpha_curve = f12.get_curve(
         "fig4_hypothetical_vs_let", series="full_simulation", variant="alpha"

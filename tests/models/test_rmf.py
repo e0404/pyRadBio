@@ -364,17 +364,49 @@ class TestCarlsonGeneralForm:
     def test_unrejoinable_dsbs_raise_alpha(self) -> None:
         """(1-f_R) of the DSBs become intrinsically lethal, so alpha must rise.
 
-        theta << 1 for every Table 1 tissue, so the ``[1 - f_R(1-theta)]``
-        prefactor grows as f_R falls.
+        theta << G = 6 Gbp for every Table 1 tissue, so the per-Gbp prefactor
+        ``(1 - f_R) G + f_R theta`` grows as f_R falls.
         """
         model = v79()
         ion = Ion(Z=6, A=12, energy_MeV_u=50.0)
         assert model.carlson_alpha(ion, rejoinable_fraction=0.5) > model.carlson_alpha(ion)
 
+    @pytest.mark.parametrize("f_R", [0.3, 0.7, 1.0])
+    def test_carlson_eqs_9_and_10_are_per_cell(self, f_R: float) -> None:
+        """Carlson eqs. (9)-(10) are written per cell:
+        ``alpha = [1 - f_R(1 - theta_C)] Sigma_c + kappa_C z_F (f_R Sigma_c)^2`` and
+        ``beta = (kappa_C/2)(f_R Sigma_c)^2``, with a dimensionless ``theta_C``.
+
+        Frese's per-Gbp parameters are ``theta = G theta_C`` [Gbp] and
+        ``kappa = G^2 kappa_C`` [Gbp^2] with ``Sigma_c = G Sigma`` and
+        ``G = GBP_PER_CELL``, so the unrejoinable term is ``(1 - f_R) G Sigma``.
+        Regression: it was ``(1 - f_R) Sigma``, a factor G = 6 low (invisible at
+        ``f_R = 1``).
+        """
+        from pyradbio.micro.mcds import GBP_PER_CELL as G
+
+        model = v79()
+        ion = Ion(Z=6, A=12, energy_MeV_u=50.0)
+        sigma_c = G * model.dsb_per_Gy_per_Gbp(ion)
+        z_f = model.z_F_Gy(model.let_keV_um(ion))
+        theta_c = model.theta_per_Gbp / G
+        kappa_c = model.kappa_per_Gbp2 / G**2
+        alpha = (1.0 - f_R * (1.0 - theta_c)) * sigma_c + kappa_c * z_f * (f_R * sigma_c) ** 2
+        beta = 0.5 * kappa_c * (f_R * sigma_c) ** 2
+        assert model.carlson_alpha(ion, rejoinable_fraction=f_R) == pytest.approx(alpha, rel=1e-12)
+        assert model.carlson_beta(ion, rejoinable_fraction=f_R) == pytest.approx(beta, rel=1e-12)
+
+    def test_f_R_of_one_reproduces_the_shipped_beta(self) -> None:
+        model = v79()
+        ion = Ion(Z=6, A=12, energy_MeV_u=50.0)
+        assert model.carlson_beta(ion) == pytest.approx(model.alpha_beta(ion).beta, rel=1e-12)
+
     @pytest.mark.parametrize("bad", [0.0, -0.1, 1.5])
     def test_rejoinable_fraction_must_be_a_fraction(self, bad: float) -> None:
         with pytest.raises(ValueError, match="rejoinable_fraction"):
             v79().carlson_alpha(Ion(Z=6, A=12, energy_MeV_u=50.0), rejoinable_fraction=bad)
+        with pytest.raises(ValueError, match="rejoinable_fraction"):
+            v79().carlson_beta(Ion(Z=6, A=12, energy_MeV_u=50.0), rejoinable_fraction=bad)
 
     def test_non_positive_let_is_rejected_by_eq7(self) -> None:
         with pytest.raises(ValueError, match="let_keV_um"):

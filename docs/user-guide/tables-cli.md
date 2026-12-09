@@ -162,7 +162,7 @@ lacks them:
 | `--initial-slope-model` | `cross_section` (default), `lethal_central`, `lethal_central_saturating`, `lethal_full`, `full_simulation` |
 | `--survival-convention` | `mean_survival` (default), `mean_effect` (LEM IV) |
 | `--cluster-index-model` | `mean_field` (default), `discrete`, `discrete_mc`, `trip98_composite` (LEM IV) |
-| `--cluster-index-cap` | clip the LEM IV cluster index at this value |
+| `--lattice-registration` | `marginalised` (default), `centred` (LEM IV; the earlier single giant-loop lattice) |
 | `--local-dose-overkill` | LEM IV single-track overkill correction (off by default) |
 
 Which choices are valid for which LEM version is explained on the

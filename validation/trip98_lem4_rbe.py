@@ -36,22 +36,28 @@
 # entrance-channel `RBE_alpha ~ 1` at high energy.
 #
 # **The low-energy band.** Below 2.206 MeV/u (the same energy for every ion, since
-# `r_max = 0.062 E^1.7`) the whole track fits inside one giant loop, `C_I`
-# saturates (1 - 9e-11 for carbon at 1 MeV/u) and inverting `C_g(D_eq) = C_I`
-# cancels. `LEM4.mean_field_deq` instead matches the loop's Poisson mean `m`, the
-# same Pfuhl eq. 3 done stably, so the red curve runs all the way down -- and
-# overshoots TRiP98 sharply there (carbon most; under the legacy 0.95 cap it falls
-# below instead; pass `legacy_trip98_cluster_index_cap=0.95` to see the capped
-# curves). Most of that gap is an **extraction mismatch**: TRiP's tables are LQ
-# fits to its full simulation (`-iter 50000`), where overkill makes `beta`
+# `r_max = 0.062 E^1.7`) the whole track is narrower than a giant loop. The mean
+# field averages over the loop lattice's phase, so the track still straddles a loop
+# boundary for part of the unit cell, `1 - C_I` stays resolved and the red curve
+# runs all the way down on `D_eq = C_g^-1(C_I)`: for carbon it stays on the TRiP98
+# table through the overkill maximum and down to a few hundred keV/u, and falls
+# below it only at the lowest tabulated energies. (On the earlier centred lattice,
+# `lattice_registration="centred"`, `C_I`
+# saturates -- 1 - 9e-11 for carbon at 1 MeV/u -- and the curve overshoots sharply
+# instead; the 0.95 cap that used to hide this is deleted.) Part of the gap is an
+# **extraction mismatch**: TRiP's tables
+# are LQ fits to its full simulation (`-iter 50000`), where overkill makes `beta`
 # negative and lifts `alpha`. The blue curve
-# (`initial_slope_model="full_simulation"`) runs that protocol on our damage model
-# and cuts the 0.1-1 MeV/u error roughly in half; it is drawn only up to
+# (`initial_slope_model="full_simulation"`) runs that protocol on our damage model;
+# on the centred lattice it cut the 0.1-1 MeV/u error roughly in half. **That
+# statement about the fitted route was measured on the centred lattice and has not
+# been re-scored since the phase was marginalised** (it needs the full-mode run).
+# It is drawn only up to
 # `FULLSIM_MAX_MEV_U` because its cost grows as `(R_eff + r_max)^2` and it buys
 # nothing at high energy. Below ~0.5 MeV/u the residual is bounded rather than
 # solved: carbon stops *inside* the 10 um nucleus there. Measurements:
-# `docs/references/LEM_IV_Friedrich2012.md`, "What actually fixes it: match `m`,
-# not `C_I`", "What this costs against TRiP98", "TRiP's alpha is FITTED, not the
+# `docs/references/LEM_IV_Friedrich2012.md`, "The centred lattice's own remedy:
+# match `m`, not `C_I`", "What this costs against TRiP98", "TRiP's alpha is FITTED, not the
 # D -> 0 slope" and "What exactly saturates, and the cap reconciliation".
 #
 # **The survival convention is set explicitly: `survival_convention="mean_effect"`,
@@ -439,9 +445,9 @@ for energy in ce:
     ion = Ion(6, 12, float(energy))
     try:
         ci = lem.cluster_index(ion)
-        # mean_field_deq, not photon_equivalent_dose(ci): below 2.206 MeV/u the two
-        # are the same equation but only the former is free of cancellation, so this
-        # panel shows the D_eq the RBE path actually used.
+        # mean_field_deq, not photon_equivalent_dose(ci): this is the D_eq the RBE
+        # path actually used (on a centred lattice the two differ in conditioning
+        # below 2.206 MeV/u).
         de = lem.mean_field_deq(ion)
     except (ValueError, ZeroDivisionError, RuntimeError):
         continue  # keep the three lists in lockstep: append only on full success

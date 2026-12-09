@@ -196,20 +196,29 @@ class _OSMKModel(StochasticMKM):
         sub_nodes: int = DEFAULT_SUB_NODES,
         spacing: Spacing = "log",
     ) -> LQParameters:
-        """Oxygen-corrected ``(alpha, beta)`` for one ion at ``pO2``.
+        """Oxygen-corrected ``(alpha, beta)`` for an ion or a mixed field at ``pO2``.
 
         ``pO2_mmHg`` defaults to the papers' experimental aerobic reference,
         160 mmHg -- where ``R`` is ~1.4% *above* unity, not equal to it. Pass
         ``math.inf`` for the strict ``R = 1`` limit, which reproduces
         [`StochasticMKM`][] exactly.
-        Mixed fields are refused, as for the whole spectrum-MKM family.
+
+        A [`RadiationField`][] is mixed on its dose-averaged ``z_d,D``,
+        ``z*_d,D`` and ``z_n,D`` (2021 eqs. 22-24), binned components on the
+        ``sub_nodes``/``spacing`` sub-grid; see `_lq_and_z_nucleus`.
         """
-        lq, _z_n = self._lq_and_z_nucleus(self._require_ion(field), pO2_mmHg)
+        lq, _z_n = self._lq_and_z_nucleus(field, pO2_mmHg, sub_nodes=sub_nodes, spacing=spacing)
         return lq
 
     def _alpha_beta_ion(self, ion: Ion) -> LQParameters:
         """The aerobic (160 mmHg) pair -- what the un-keyworded interface returns."""
         return self.alpha_beta(ion)
+
+    def _alpha_beta_field(
+        self, field: RadiationField, *, sub_nodes: int, spacing: Spacing
+    ) -> LQParameters:
+        """The aerobic pair of a field, through the oxygen-aware mixing."""
+        return self.alpha_beta(field, sub_nodes=sub_nodes, spacing=spacing)
 
     @overload
     def survival(
@@ -233,16 +242,51 @@ class _OSMKModel(StochasticMKM):
         pO2_mmHg: float = AEROBIC_PO2_MMHG,
     ) -> float | npt.NDArray[np.float64]:
         """SMK eq. (24) with the oxygen-corrected pair (2021 eq. 16 = 2023 eq. 10)."""
-        lq, z_n = self._lq_and_z_nucleus(self._require_ion(field), pO2_mmHg)
+        lq, z_n = self._lq_and_z_nucleus(field, pO2_mmHg)
         curve = self._survival(dose_Gy, lq, z_n)
         return float(curve) if np.ndim(dose_Gy) == 0 else curve
 
-    def _lq_and_z_nucleus(self, ion: Ion, pO2_mmHg: float) -> tuple[LQParameters, float]:
-        z = self.specific_energies_at(ion, pO2_mmHg)
+    def _lq_and_z_nucleus(
+        self,
+        field: Ion | RadiationField,
+        pO2_mmHg: float,
+        *,
+        sub_nodes: int = DEFAULT_SUB_NODES,
+        spacing: Spacing = "log",
+    ) -> tuple[LQParameters, float]:
+        """The oxygen-corrected pair and ``z_n,D`` of an ion or a mixed field.
+
+        A field enters through its dose-averaged ``z_d,D``, ``z*_d,D`` and
+        ``z_n,D`` -- 2021 eqs. (22)-(24), which the paper feeds into eqs.
+        (15)-(18) "of the field". So ``R`` (2021 eq. 15) is evaluated once, at
+        the *field's* ``z_d,D``, not per component: that is the dose-averaged
+        radiation quality the 2021 paper itself names as its approximation.
+
+        For [`OSMK2023`][] the averaged moments are the ones rescored at the
+        hypoxic site ``(r_d', z_0')`` (`specific_energies_at`). The 2023 paper
+        does not reprint the beamlet sums; its ``z'_d,D`` and ``z*'_d,D`` are
+        defined as the dose averages over the radiation's events at that site,
+        which for a field is this same dose average.
+        """
+        if isinstance(field, Ion):
+            z_star_1D_Gy, z_1D_Gy, z_nucleus_Gy = self._moments_at(field, pO2_mmHg)
+        else:
+            _validate_pO2(pO2_mmHg)
+            z_star_1D_Gy, z_1D_Gy, z_nucleus_Gy = self._mixed_quantities(
+                field,
+                sub_nodes=sub_nodes,
+                spacing=spacing,
+                quantities=lambda ion: self._moments_at(ion, pO2_mmHg),
+            )
         lq = self.alpha_beta_from_specific_energies_at(
-            pO2_mmHg=pO2_mmHg, z_star_1D_Gy=z.z_star_1D_Gy, z_1D_Gy=z.z_1D_Gy
+            pO2_mmHg=pO2_mmHg, z_star_1D_Gy=z_star_1D_Gy, z_1D_Gy=z_1D_Gy
         )
-        return lq, z.z_nucleus_Gy
+        return lq, z_nucleus_Gy
+
+    def _moments_at(self, ion: Ion, pO2_mmHg: float) -> tuple[float, float, float]:
+        """``(z*_d,D, z_d,D, z_n,D)`` of one ion under ``pO2``."""
+        z = self.specific_energies_at(ion, pO2_mmHg)
+        return (z.z_star_1D_Gy, z.z_1D_Gy, z.z_nucleus_Gy)
 
     def dose_for_survival(
         self,
@@ -252,7 +296,7 @@ class _OSMKModel(StochasticMKM):
         pO2_mmHg: float = AEROBIC_PO2_MMHG,
     ) -> float:
         """Dose reaching ``survival_fraction`` under ``pO2`` [Gy] (eq. 24 inverted)."""
-        lq, z_n = self._lq_and_z_nucleus(self._require_ion(field), pO2_mmHg)
+        lq, z_n = self._lq_and_z_nucleus(field, pO2_mmHg)
         return self._dose_for_survival_smk(survival_fraction, lq, z_n)
 
     def _log_kill(
@@ -262,12 +306,12 @@ class _OSMKModel(StochasticMKM):
         *,
         pO2_mmHg: float = AEROBIC_PO2_MMHG,
     ) -> float:
-        lq, z_n = self._lq_and_z_nucleus(self._require_ion(field), pO2_mmHg)
+        lq, z_n = self._lq_and_z_nucleus(field, pO2_mmHg)
         return self._taylor_log_kill(dose_Gy, lq, z_n)
 
     def oer_at_survival(
         self,
-        ion: Ion,
+        field: Ion | RadiationField,
         pO2_mmHg: float,
         survival_fraction: float = 0.1,
         reference_pO2_mmHg: float = AEROBIC_PO2_MMHG,
@@ -278,8 +322,8 @@ class _OSMKModel(StochasticMKM):
         (160 mmHg) arm -- 2021 sec 4.2, figs. 5-7 -- which is the default here.
         Expect ~3 at low LET falling towards unity above ~200 keV/um.
         """
-        d_hypoxic = self.dose_for_survival(ion, survival_fraction, pO2_mmHg=pO2_mmHg)
-        d_reference = self.dose_for_survival(ion, survival_fraction, pO2_mmHg=reference_pO2_mmHg)
+        d_hypoxic = self.dose_for_survival(field, survival_fraction, pO2_mmHg=pO2_mmHg)
+        d_reference = self.dose_for_survival(field, survival_fraction, pO2_mmHg=reference_pO2_mmHg)
         if d_reference <= 0.0:
             raise ValueError("reference dose is zero: check the reference oxygen condition")
         return d_hypoxic / d_reference
@@ -298,7 +342,7 @@ class _OSMKModel(StochasticMKM):
         ``pO2``, not the combined ``RBE/OER`` isoeffective quantity of the paper's
         eq. (20) -- form that by dividing by `oer_at_survival` if wanted.
         """
-        lq, z_n = self._lq_and_z_nucleus(self._require_ion(field), pO2_mmHg)
+        lq, z_n = self._lq_and_z_nucleus(field, pO2_mmHg)
         return self._rbe_numeric(survival_fraction, lq, z_n)
 
     def rbe_at_dose(
@@ -314,9 +358,11 @@ class _OSMKModel(StochasticMKM):
         effect = self._log_kill(field, dose_Gy, pO2_mmHg=pO2_mmHg)
         return self._reference_dose_for_log_kill(effect) / dose_Gy
 
-    def survival_valid_to_Gy(self, ion: Ion, *, pO2_mmHg: float = AEROBIC_PO2_MMHG) -> float:
+    def survival_valid_to_Gy(
+        self, field: Ion | RadiationField, *, pO2_mmHg: float = AEROBIC_PO2_MMHG
+    ) -> float:
         """Where the eq.-(24) expansion stops being controlled, at this ``pO2``."""
-        lq, z_n = self._lq_and_z_nucleus(ion, pO2_mmHg)
+        lq, z_n = self._lq_and_z_nucleus(field, pO2_mmHg)
         return self._valid_to_Gy(lq, z_n)
 
 
